@@ -123,7 +123,8 @@ namespace AssetStudio
             switch (m_Header.signature)
             {
                 case "UnityArchive":
-                    break; //TODO
+                    Logger.Warning($"UnityArchive bundle {reader.FullPath} is not supported, skipping !!"); //TODO
+                    break;
                 case "UnityWeb":
                 case "UnityRaw":
                     if (m_Header.version == 6)

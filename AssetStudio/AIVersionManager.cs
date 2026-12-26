@@ -64,7 +64,12 @@ namespace AssetStudio
             {
                 versions = File.ReadAllText(path);
             }
-            Versions = JsonConvert.DeserializeObject<List<VersionIndex>>(versions).ToDictionary(x => x.Version, x => x);
+            //the remote list may repeat a version, the first entry of each one is kept
+            var versionIndex = JsonConvert.DeserializeObject<List<VersionIndex>>(versions) ?? new List<VersionIndex>();
+            Versions = versionIndex
+                .Where(x => !string.IsNullOrEmpty(x.Version))
+                .GroupBy(x => x.Version)
+                .ToDictionary(x => x.Key, x => x.First());
             return Versions.Count > 0;
         }
 

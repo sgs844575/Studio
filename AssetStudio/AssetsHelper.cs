@@ -121,7 +121,7 @@ namespace AssetStudio
                     AddCABOffsets(files, cabs);
                 }
             }
-            Logger.Verbose($"Finished resolving dependncies, the original {files.Length} files will be loaded entirely, and the {Offsets.Count - files.Length} dependicnes will be loaded from cached offsets only");
+            Logger.Verbose($"Finished resolving dependencies, the original {files.Length} files will be loaded entirely, and the {Offsets.Count - files.Length} dependencies will be loaded from cached offsets only");
             return Offsets.Keys.ToArray();
         }
 
@@ -166,17 +166,23 @@ namespace AssetStudio
 
         private static IEnumerable<string> LoadFiles(string[] files)
         {
-            string msg;
-            
+            if (files.Length == 0)
+            {
+                yield break;
+            }
+
             var path = Path.GetDirectoryName(Path.GetFullPath(files[0]));
             ImportHelper.MergeSplitAssets(path);
             var toReadFile = ImportHelper.ProcessingSplitFiles(files.ToList());
 
             var filesList = new List<string>(toReadFile);
-            for (int i = 0; i < filesList.Count; i++)
+            var total = filesList.Count;
+            //the list is not modified here, removing entries while iterating skips the file after the removed one
+            for (int i = 0; i < total; i++)
             {
                 var file = filesList[i];
                 assetsManager.LoadFiles(file);
+                string msg;
                 if (assetsManager.assetsFileList.Count > 0)
                 {
                     yield return file;
@@ -184,11 +190,10 @@ namespace AssetStudio
                 }
                 else
                 {
-                    filesList.Remove(file);
                     msg = $"Removed {Path.GetFileName(file)}, no assets found";
                 }
-                Logger.Info($"[{i + 1}/{filesList.Count}] {msg}");
-                Progress.Report(i + 1, filesList.Count);
+                Logger.Info($"[{i + 1}/{total}] {msg}");
+                Progress.Report(i + 1, total);
                 assetsManager.Clear();
             }
         }
@@ -501,91 +506,171 @@ namespace AssetStudio
             }));
         }
 
-        public static string[] ParseAssetMap(string mapName, ExportListType mapType, ClassIDType[] typeFilter, Regex[] nameFilter, Regex[] containerFilter)
+        public static ExportListType GetAssetMapType(string path)
         {
-            var matches = new HashSet<string>();
+            return Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".map" => ExportListType.MessagePack,
+                ".xml" => ExportListType.XML,
+                ".json" => ExportListType.JSON,
+                _ => ExportListType.None
+            };
+        }
 
+        private static string GetAssetMapExtension(ExportListType mapType)
+        {
+            return mapType switch
+            {
+                ExportListType.MessagePack => ".map",
+                ExportListType.XML => ".xml",
+                ExportListType.JSON => ".json",
+                _ => throw new ArgumentOutOfRangeException(nameof(mapType), mapType, null)
+            };
+        }
+
+        //An existing path is taken as-is and its type follows its extension, otherwise the extension of every set flag
+        //is appended to the name and the file is looked up in the base folder and then in the current directory
+        public static List<(string Path, ExportListType Type)> FindAssetMaps(string mapName, string baseFolder, ExportListType mapType)
+        {
+            var maps = new List<(string, ExportListType)>();
+            if (File.Exists(mapName))
+            {
+                var type = GetAssetMapType(mapName);
+                if (type != ExportListType.None)
+                {
+                    maps.Add((mapName, type));
+                }
+
+                return maps;
+            }
+
+            foreach (var type in new[] { ExportListType.MessagePack, ExportListType.XML, ExportListType.JSON })
+            {
+                if (!mapType.HasFlag(type))
+                {
+                    continue;
+                }
+
+                var fileName = mapName + GetAssetMapExtension(type);
+                var candidates = Path.IsPathRooted(fileName)
+                    ? new[] { fileName }
+                    : new[] { Path.Combine(baseFolder ?? "", fileName), fileName }.Distinct();
+                var path = candidates.FirstOrDefault(File.Exists);
+                if (path != null)
+                {
+                    maps.Add((path, type));
+                }
+            }
+
+            return maps;
+        }
+
+        public static AssetMap ReadAssetMap(string path, ExportListType mapType)
+        {
             switch (mapType)
             {
                 case ExportListType.MessagePack:
                     {
-                        using var stream = File.OpenRead(mapName);
-                        var assetMap = MessagePackSerializer.Deserialize<AssetMap>(stream, MessagePackSerializerOptions.Standard.WithCompression(MessagePackCompression.Lz4BlockArray));
-                        foreach(var entry in assetMap.AssetEntries)
-                        {
-                            var isNameMatch = nameFilter.Length == 0 || nameFilter.Any(x => x.IsMatch(entry.Name));
-                            var isContainerMatch = containerFilter.Length == 0 || containerFilter.Any(x => x.IsMatch(entry.Container));
-                            var isTypeMatch = typeFilter.Length == 0 || typeFilter.Any(x => x == entry.Type);
-                            if (isNameMatch && isContainerMatch && isTypeMatch)
-                            {
-                                matches.Add(entry.Source);
-                            }
-                        }
+                        using var stream = File.OpenRead(path);
+                        return MessagePackSerializer.Deserialize<AssetMap>(stream, MessagePackSerializerOptions.Standard.WithCompression(MessagePackCompression.Lz4BlockArray));
                     }
-
-                    break;
                 case ExportListType.XML:
                     {
-                        using var stream = File.OpenRead(mapName);
+                        var entries = new List<AssetEntry>();
+                        using var stream = File.OpenRead(path);
                         using var reader = XmlReader.Create(stream);
-                        reader.ReadToFollowing("Assets");
-                        reader.ReadToFollowing("Asset");
-                        do
+                        //the elements are looked up by name, anything after Source (like Size) is left alone
+                        if (reader.ReadToFollowing("Assets"))
                         {
-                            reader.ReadToFollowing("Name");
-                            var name = reader.ReadInnerXml();
-
-                            var isNameMatch = nameFilter.Length == 0 || nameFilter.Any(x => x.IsMatch(name));
-
-                            reader.ReadToFollowing("Container");
-                            var container = reader.ReadInnerXml();
-
-                            var isContainerMatch = containerFilter.Length == 0 || containerFilter.Any(x => x.IsMatch(container));
-
-                            reader.ReadToFollowing("Type");
-                            var type = reader.ReadInnerXml();
-
-                            var isTypeMatch = typeFilter.Length == 0 || typeFilter.Any(x => x.ToString().Equals(type, StringComparison.OrdinalIgnoreCase));
-
-                            reader.ReadToFollowing("PathID");
-                            var pathID = reader.ReadInnerXml();
-
-                            reader.ReadToFollowing("Source");
-                            var source = reader.ReadInnerXml();
-
-                            if (isNameMatch && isContainerMatch && isTypeMatch)
+                            while (reader.ReadToFollowing("Asset"))
                             {
-                                matches.Add(source);
+                                var entry = new AssetEntry
+                                {
+                                    Name = ReadElement(reader, "Name"),
+                                    Container = ReadElement(reader, "Container"),
+                                    Source = ""
+                                };
+
+                                var type = ReadElement(reader, "Type");
+                                var pathID = ReadElement(reader, "PathID");
+                                entry.Source = ReadElement(reader, "Source");
+                                if (!Enum.TryParse(type, true, out ClassIDType assetType) || !long.TryParse(pathID, NumberStyles.Integer, CultureInfo.InvariantCulture, out var assetPathID))
+                                {
+                                    Logger.Warning($"Skipping AssetMap entry {entry.Name}, unknown type {type} or path ID {pathID}");
+                                    continue;
+                                }
+
+                                entry.Type = assetType;
+                                entry.PathID = assetPathID;
+                                entries.Add(entry);
                             }
+                        }
 
-                            reader.ReadEndElement();
-                        } while (reader.ReadToNextSibling("Asset"));
+                        return new AssetMap { GameType = GameType.Normal, AssetEntries = entries };
                     }
-
-                    break;
                 case ExportListType.JSON:
                     {
-                        using var stream = File.OpenRead(mapName);
+                        using var stream = File.OpenRead(path);
                         using var file = new StreamReader(stream);
                         using var reader = new JsonTextReader(file);
 
                         var serializer = new JsonSerializer() { Formatting = Newtonsoft.Json.Formatting.Indented };
                         serializer.Converters.Add(new StringEnumConverter());
 
-                        var entries = serializer.Deserialize<List<AssetEntry>>(reader);
-                        foreach (var entry in entries)
-                        {
-                            var isNameMatch = nameFilter.Length == 0 || nameFilter.Any(x => x.IsMatch(entry.Name));
-                            var isContainerMatch = containerFilter.Length == 0 || containerFilter.Any(x => x.IsMatch(entry.Container));
-                            var isTypeMatch = typeFilter.Length == 0 || typeFilter.Any(x => x == entry.Type);
-                            if (isNameMatch && isContainerMatch && isTypeMatch)
-                            {
-                                matches.Add(entry.Source);
-                            }
-                        }
+                        var entries = serializer.Deserialize<List<AssetEntry>>(reader) ?? new List<AssetEntry>();
+                        return new AssetMap { GameType = GameType.Normal, AssetEntries = entries };
+                    }
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(mapType), mapType, null);
+            }
+
+            static string ReadElement(XmlReader reader, string name)
+            {
+                reader.ReadToFollowing(name);
+                //unlike ReadInnerXml this decodes entities such as &amp; in names and paths
+                return reader.ReadElementContentAsString();
+            }
+        }
+
+        public static string[] ParseAssetMap(string mapName, string baseFolder, ExportListType mapType, ClassIDType[] typeFilter, Regex[] nameFilter, Regex[] containerFilter)
+        {
+            var matches = new HashSet<string>();
+            var maps = FindAssetMaps(mapName, baseFolder, mapType);
+            if (maps.Count == 0)
+            {
+                Logger.Error($"AssetMap {mapName} was not found, no assets will be exported !!");
+            }
+
+            foreach (var (path, type) in maps)
+            {
+                Logger.Info($"Parsing {path}...");
+                AssetMap assetMap;
+                try
+                {
+                    assetMap = ReadAssetMap(path, type);
+                }
+                catch (Exception e)
+                {
+                    Logger.Error($"AssetMap {path} was not loaded", e);
+                    continue;
+                }
+
+                foreach (var entry in assetMap.AssetEntries ?? Enumerable.Empty<AssetEntry>())
+                {
+                    if (string.IsNullOrEmpty(entry.Source))
+                    {
+                        Logger.Warning($"Skipping AssetMap entry {entry.Name}, source is empty");
+                        continue;
                     }
 
-                    break;
+                    var isNameMatch = nameFilter.IsNullOrEmpty() || nameFilter.Any(x => x.IsMatch(entry.Name ?? ""));
+                    var isContainerMatch = containerFilter.IsNullOrEmpty() || containerFilter.Any(x => x.IsMatch(entry.Container ?? ""));
+                    var isTypeMatch = typeFilter.IsNullOrEmpty() || typeFilter.Any(x => x == entry.Type);
+                    if (isNameMatch && isContainerMatch && isTypeMatch)
+                    {
+                        matches.Add(entry.Source);
+                    }
+                }
             }
 
             return matches.ToArray();
@@ -637,7 +722,7 @@ namespace AssetStudio
                 {
                     if (exportListType.HasFlag(ExportListType.XML))
                     {
-                        filename = Path.Combine(savePath, $"{name}.xml");
+                        filename = Path.Combine(savePath, name + GetAssetMapExtension(ExportListType.XML));
                         var xmlSettings = new XmlWriterSettings() { Indent = true };
                         using XmlWriter writer = XmlWriter.Create(filename, xmlSettings);
                         writer.WriteStartDocument();
@@ -662,7 +747,7 @@ namespace AssetStudio
                     }
                     if (exportListType.HasFlag(ExportListType.JSON))
                     {
-                        filename = Path.Combine(savePath, $"{name}.json");
+                        filename = Path.Combine(savePath, name + GetAssetMapExtension(ExportListType.JSON));
                         using StreamWriter file = File.CreateText(filename);
                         var serializer = new JsonSerializer() { Formatting = Newtonsoft.Json.Formatting.Indented };
                         serializer.Converters.Add(new StringEnumConverter());
@@ -670,7 +755,7 @@ namespace AssetStudio
                     }
                     if (exportListType.HasFlag(ExportListType.MessagePack))
                     {
-                        filename = Path.Combine(savePath, $"{name}.map");
+                        filename = Path.Combine(savePath, name + GetAssetMapExtension(ExportListType.MessagePack));
                         using var file = File.Create(filename);
                         var assetMap = new AssetMap
                         {
@@ -680,7 +765,7 @@ namespace AssetStudio
                         MessagePackSerializer.Serialize(file, assetMap, MessagePackSerializerOptions.Standard.WithCompression(MessagePackCompression.Lz4BlockArray));
                     }
 
-                    Logger.Info($"Finished buidling AssetMap with {toExportAssets.Count} assets.");
+                    Logger.Info($"Finished building AssetMap with {toExportAssets.Count} assets.");
                 }
             });
         }

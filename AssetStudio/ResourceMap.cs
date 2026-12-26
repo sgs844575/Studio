@@ -1,5 +1,4 @@
-﻿using MessagePack;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -14,10 +13,15 @@ namespace AssetStudio
             if (!string.IsNullOrEmpty(path))
             {
                 Logger.Info(string.Format("Parsing...."));
+                var mapType = AssetsHelper.GetAssetMapType(path);
+                if (mapType == ExportListType.None)
+                {
+                    Logger.Error($"AssetMap was not loaded, unsupported file type {Path.GetExtension(path)}");
+                    return;
+                }
                 try
                 {
-                    using var stream = File.OpenRead(path);
-                    Instance = MessagePackSerializer.Deserialize<AssetMap>(stream, MessagePackSerializerOptions.Standard.WithCompression(MessagePackCompression.Lz4BlockArray));
+                    Instance = AssetsHelper.ReadAssetMap(path, mapType);
                 }
                 catch (Exception e)
                 {
@@ -25,6 +29,7 @@ namespace AssetStudio
                     Console.WriteLine(e.ToString());
                     return;
                 }
+                Instance.AssetEntries ??= new List<AssetEntry>();
                 Logger.Info("Loaded !!");
             }
         }

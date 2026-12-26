@@ -143,6 +143,14 @@ namespace AssetStudio
                 case FileType.MhyFile:
                     LoadMhyFile(reader);
                     break;
+                case FileType.BlbFile:
+                case FileType.ENCRFile:
+                    //these are only handled inside block files, a standalone one has no known layout
+                    Logger.Warning($"{reader.FileType} file {reader.FullPath} is only supported inside a block file, skipping !!");
+                    break;
+                default:
+                    Logger.Verbose($"{reader.FileType} file {reader.FullPath} is not a container, skipping");
+                    break;
             }
         }
 
