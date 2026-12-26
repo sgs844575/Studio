@@ -1,13 +1,10 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using static AssetStudio.CLI.Exporter;
 using System.Globalization;
-using System.Xml;
+using static AssetStudio.CLI.Exporter;
 
 namespace AssetStudio.CLI
 {
@@ -19,7 +16,7 @@ namespace AssetStudio.CLI
         CABMap,
         AssetMap = 4,
         Both = 8,
-        All = Both | Load,
+        All = Both | Load //build both maps, then export; the CABMap and AssetMap flags are not included
     }
 
     internal static class Studio
@@ -335,12 +332,12 @@ namespace AssetStudio.CLI
                         containers.Add((m_Container.Value, m_Container.Key));
                     }
 
-                    exportable = ClassIDType.GameObject.CanExport();
+                    exportable = ClassIDType.ResourceManager.CanExport();
                     break;
                 case Mesh _ when ClassIDType.Mesh.CanExport():
                 case TextAsset _ when ClassIDType.TextAsset.CanExport():
-                case AnimationClip _ when ClassIDType.Font.CanExport():
-                case Font _ when ClassIDType.GameObject.CanExport():
+                case AnimationClip _ when ClassIDType.AnimationClip.CanExport():
+                case Font _ when ClassIDType.Font.CanExport():
                 case MovieTexture _ when ClassIDType.MovieTexture.CanExport():
                 case Sprite _ when ClassIDType.Sprite.CanExport():
                 case Material _ when ClassIDType.Material.CanExport():
@@ -443,55 +440,6 @@ namespace AssetStudio.CLI
             }
 
             Logger.Info(statusText);
-        }
-
-        public static void ExportAssetsMap(string savePath, List<AssetEntry> toExportAssets, string exportListName, ExportListType exportListType)
-        {
-            string filename;
-            switch (exportListType)
-            {
-                case ExportListType.XML:
-                    filename = Path.Combine(savePath, $"{exportListName}.xml");
-                    var settings = new XmlWriterSettings() { Indent = true };
-                    using (XmlWriter writer = XmlWriter.Create(filename, settings))
-                    {
-                        writer.WriteStartDocument();
-                        writer.WriteStartElement("Assets");
-                        writer.WriteAttributeString("filename", filename);
-                        writer.WriteAttributeString("createdAt", DateTime.UtcNow.ToString("s"));
-                        foreach (var asset in toExportAssets)
-                        {
-                            writer.WriteStartElement("Asset");
-                            writer.WriteElementString("Name", asset.Name);
-                            writer.WriteElementString("Container", asset.Container);
-                            writer.WriteStartElement("Type");
-                            writer.WriteAttributeString("id", ((int)asset.Type).ToString());
-                            writer.WriteValue(asset.Type.ToString());
-                            writer.WriteEndElement();
-                            writer.WriteElementString("PathID", asset.PathID.ToString());
-                            writer.WriteElementString("Source", asset.Source);
-                            writer.WriteEndElement();
-                        }
-                        writer.WriteEndElement();
-                        writer.WriteEndDocument();
-                    }
-                    break;
-                case ExportListType.JSON:
-                    filename = Path.Combine(savePath, $"{exportListName}.json");
-                    using (StreamWriter file = File.CreateText(filename))
-                    {
-                        JsonSerializer serializer = new JsonSerializer() { Formatting = Newtonsoft.Json.Formatting.Indented };
-                        serializer.Converters.Add(new StringEnumConverter());
-                        serializer.Serialize(file, toExportAssets);
-                    }
-                    break;
-            }
-
-            var statusText = $"Finished exporting asset list with {toExportAssets.Count()} items.";
-
-            Logger.Info(statusText);
-
-            Logger.Info($"AssetMap build successfully !!");
         }
 
         public static TypeTree MonoBehaviourToTypeTree(MonoBehaviour m_MonoBehaviour)

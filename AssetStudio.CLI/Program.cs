@@ -159,19 +159,37 @@ namespace AssetStudio.CLI
                 {
                     if (o.MapOp.HasFlag(MapOpType.Load))
                     {
-                        files = AssetsHelper.ParseAssetMap(o.MapName, o.Output.FullName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter);
+                        var sources = AssetsHelper.ParseAssetMap(o.MapName, o.Output.FullName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter);
+                        //the map can be older than the files it points to, missing ones are skipped like the GUI browser does
+                        files = sources.Where(x =>
+                        {
+                            if (File.Exists(x))
+                            {
+                                return true;
+                            }
+
+                            Logger.Warning($"Unable to find file {x}, skipping...");
+                            return false;
+                        }).ToArray();
+                        Logger.Info($"Found {files.Length} files in AssetMap");
                     }
                     else
                     {
-                        Task.Run(() => AssetsHelper.BuildAssetMap(files, o.MapName, game, o.Output.FullName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter)).Wait();
+                        AssetsHelper.BuildAssetMap(files, o.MapName, game, o.Output.FullName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter).GetAwaiter().GetResult();
                     }
                 }
                 if (o.MapOp.HasFlag(MapOpType.Both))
                 {
-                    Task.Run(() => AssetsHelper.BuildBoth(files, o.MapName, o.Input.FullName, game, o.Output.FullName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter)).Wait();
+                    AssetsHelper.BuildBoth(files, o.MapName, o.Input.FullName, game, o.Output.FullName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter).GetAwaiter().GetResult();
                 }
                 if (o.MapOp.Equals(MapOpType.None) || o.MapOp.HasFlag(MapOpType.Load))
                 {
+                    if (files.Length == 0)
+                    {
+                        Logger.Info("No files to export.");
+                        return;
+                    }
+
                     var i = 0;
 
                     var path = Path.GetDirectoryName(Path.GetFullPath(files[0]));

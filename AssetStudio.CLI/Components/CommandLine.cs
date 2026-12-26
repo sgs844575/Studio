@@ -5,7 +5,6 @@ using System.CommandLine;
 using System.CommandLine.Binding;
 using System.CommandLine.Parsing;
 using System.Text.RegularExpressions;
-using System.Collections.Generic;
 
 namespace AssetStudio.CLI
 {
@@ -94,73 +93,13 @@ namespace AssetStudio.CLI
             Silent = new Option<bool>("--silent", "Hide log messages.");
             LoggerFlags = new Option<LoggerEvent[]>("--logger_flags", "Flags to control toggle log events.") { AllowMultipleArgumentsPerToken = true, ArgumentHelpName = "Verbose|Debug|Info|etc.." };
             TypeFilter = new Option<string[]>("--types", "Specify unity class type(s)") { AllowMultipleArgumentsPerToken = true, ArgumentHelpName = "Texture2D|Shader:Parse|Sprite:Both|etc.." };
-            NameFilter = new Option<Regex[]>("--names", result => 
-            {
-                var items = new List<Regex>();
-                var value = result.Tokens.Single().Value;
-                if (File.Exists(value))
-                {
-                    var lines = File.ReadLines(value);
-                    foreach (var line in lines)
-                    {
-                        if (string.IsNullOrWhiteSpace(line))
-                        {
-                            continue;
-                        }
-
-                        try
-                        {
-                            items.Add(new Regex(line, RegexOptions.IgnoreCase));
-                        }
-                        catch (ArgumentException e)
-                        {
-                            continue;
-                        }
-                    }
-                }
-                else
-                {
-                    items.AddRange(result.Tokens.Select(x => new Regex(x.Value, RegexOptions.IgnoreCase)).ToArray());
-                }
-
-                return items.ToArray();
-            }, false, "Specify name regex filter(s).") { AllowMultipleArgumentsPerToken = true };
-            ContainerFilter = new Option<Regex[]>("--containers", result =>
-            {
-                var items = new List<Regex>();
-                var value = result.Tokens.Single().Value;
-                if (File.Exists(value))
-                {
-                    var lines = File.ReadLines(value);
-                    foreach(var line in lines)
-                    {
-                        if (string.IsNullOrWhiteSpace(line))
-                        {
-                            continue;
-                        }
-
-                        try
-                        {
-                            items.Add(new Regex(line, RegexOptions.IgnoreCase));
-                        }
-                        catch (ArgumentException e)
-                        {
-                            continue;
-                        }
-                    }
-                }
-                else
-                {
-                    items.AddRange(result.Tokens.Select(x => new Regex(x.Value, RegexOptions.IgnoreCase)).ToArray());
-                }
-
-                return items.ToArray();
-            }, false, "Specify container regex filter(s).") { AllowMultipleArgumentsPerToken = true };
-            GameName = new Option<string>("--game", $"Specify Game.") { IsRequired = true };
-            KeyIndex = new Option<int>("--key_index", "Specify key index.") { ArgumentHelpName = UnityCNManager.ToString() };
-            MapOp = new Option<MapOpType>("--map_op", "Specify which map to build.");
+            NameFilter = CreateRegexFilterOption("--names", "Specify name regex filter(s).");
+            ContainerFilter = CreateRegexFilterOption("--containers", "Specify container regex filter(s).");
+            GameName = new Option<string>("--game", $"Specify Game. Run with an invalid name to list the supported ones.") { IsRequired = true, ArgumentHelpName = "game" };
+            KeyIndex = new Option<int>("--key_index", "Specify UnityCN key index.") { ArgumentHelpName = "index" };
+            MapOp = new Option<MapOpType>("--map_op", "Specify which map to build. Add Load to export afterwards, or to load an existing AssetMap (All = Both + Load).");
             MapType = new Option<ExportListType>("--map_type", "AssetMap output type.");
-            MapName = new Option<string>("--map_name", () => "assets_map", "Specify AssetMap file name.");
+            MapName = new Option<string>("--map_name", () => "assets_map", "Specify AssetMap file name or path. The extension follows --map_type, the file is looked up in the output folder then the current directory.");
             UnityVersion = new Option<string>("--unity_version", "Specify Unity version.");
             GroupAssetsType = new Option<AssetGroupOption>("--group_assets", "Specify how exported assets should be grouped.");
             AssetExportType = new Option<ExportType>("--export_type", "Specify how assets should be exported.");
@@ -174,10 +113,8 @@ namespace AssetStudio.CLI
                 return ParseKey(result.Tokens.Single().Value);
             }, false, "XOR key to decrypt MiHoYoBinData.");
 
-            LoggerFlags.AddValidator(FilterValidator);
-            TypeFilter.AddValidator(FilterValidator);
-            NameFilter.AddValidator(FilterValidator);
-            ContainerFilter.AddValidator(FilterValidator);
+            NameFilter.AddValidator(RegexFilterValidator);
+            ContainerFilter.AddValidator(RegexFilterValidator);
             Key.AddValidator(result =>
             {
                 var value = result.Tokens.Single().Value;
@@ -214,24 +151,64 @@ namespace AssetStudio.CLI
             }
         }
 
-        public void FilterValidator(OptionResult result)
+        //A single token that points to an existing file is read as a list file, one regex per line
+        private static Option<Regex[]> CreateRegexFilterOption(string name, string description)
         {
-            var values = result.Tokens.Select(x => x.Value).ToArray();
-            foreach (var val in values)
+            var option = new Option<Regex[]>(name, ParseRegexFilter, false, description + " A file with one regex per line can be passed instead.") { AllowMultipleArgumentsPerToken = true };
+            option.AddValidator(RegexFilterValidator);
+            return option;
+        }
+
+        private static bool IsRegexListFile(SymbolResult result) => result.Tokens.Count == 1 && File.Exists(result.Tokens[0].Value);
+
+        private static Regex[] ParseRegexFilter(ArgumentResult result) =>
+            IsRegexListFile(result)
+                ? File.ReadLines(result.Tokens[0].Value).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => new Regex(x, RegexOptions.IgnoreCase)).ToArray()
+                : result.Tokens.Select(x => new Regex(x.Value, RegexOptions.IgnoreCase)).ToArray();
+
+        public static void RegexFilterValidator(OptionResult result)
+        {
+            string[] patterns;
+            var isListFile = IsRegexListFile(result);
+            if (isListFile)
             {
-                if (string.IsNullOrWhiteSpace(val))
+                try
                 {
+                    patterns = File.ReadLines(result.Tokens[0].Value).ToArray();
+                }
+                catch (Exception e)
+                {
+                    result.ErrorMessage = $"Unable to read {result.Tokens[0].Value}.\n" + e.Message;
+                    return;
+                }
+            }
+            else
+            {
+                patterns = result.Tokens.Select(x => x.Value).ToArray();
+            }
+
+            for (int i = 0; i < patterns.Length; i++)
+            {
+                var pattern = patterns[i];
+                if (string.IsNullOrWhiteSpace(pattern))
+                {
+                    if (isListFile)
+                    {
+                        continue;
+                    }
+
                     result.ErrorMessage = "Empty string.";
                     return;
                 }
 
                 try
                 {
-                    Regex.Match("", val, RegexOptions.IgnoreCase);
+                    Regex.Match("", pattern, RegexOptions.IgnoreCase);
                 }
                 catch (ArgumentException e)
                 {
-                    result.ErrorMessage = "Invalid Regex.\n" + e.Message;
+                    var location = isListFile ? $"line {i + 1} of {result.Tokens[0].Value}" : pattern;
+                    result.ErrorMessage = $"Invalid Regex at {location}.\n" + e.Message;
                     return;
                 }
             }

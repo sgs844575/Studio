@@ -15,27 +15,56 @@ CLI Version:
 Description:
 
 Usage:
-  AssetStudioCLI <input_path> <output_path> [options]
+  AssetStudio.CLI <input_path> <output_path> [options]
 
 Arguments:
   <input_path>   Input file/folder.
   <output_path>  Output folder.
 
 Options:
-  --silent                                                Hide log messages.
-  --type <Texture2D|Sprite|etc..>                         Specify unity class type(s)
-  --filter <filter>                                       Specify regex filter(s).
-  --game <BH3|CB1|CB2|CB3|GI|SR|TOT|ZZZ> (REQUIRED)       Specify Game.
-  --map_op <AssetMap|Both|CABMap|None>                    Specify which map to build. [default: None]
-  --map_type <JSON|XML>                                   AssetMap output type. [default: XML]
-  --map_name <map_name>                                   Specify AssetMap file name.
-  --group_assets_type <ByContainer|BySource|ByType|None>  Specify how exported assets should be grouped. [default: 0]
-  --no_asset_bundle                                       Exclude AssetBundle from AssetMap/Export.
-  --no_index_object                                       Exclude IndexObject/MiHoYoBinData from AssetMap/Export.
-  --xor_key <xor_key>                                     XOR key to decrypt MiHoYoBinData.
-  --ai_file <ai_file>                                     Specify asset_index json file path (to recover GI containers).
-  --version                                               Show version information
-  -?, -h, --help                                          Show help and usage information
+  --silent                                            Hide log messages.
+  --logger_flags <Verbose|Debug|Info|etc..>           Flags to control toggle log events. [default: Debug|Info|Warning|Error]
+  --types <Texture2D|Shader:Parse|Sprite:Both|etc..>  Specify unity class type(s)
+  --names <names>                                     Specify name regex filter(s). A file with one regex per line can be passed instead.
+  --containers <containers>                           Specify container regex filter(s). A file with one regex per line can be passed instead.
+  --game <game> (REQUIRED)                            Specify Game. Run with an invalid name to list the supported ones.
+  --key_index <index>                                 Specify UnityCN key index. [default: 0]
+  --map_op <All|AssetMap|Both|CABMap|Load|None>       Specify which map to build. Add Load to export afterwards, or to load an existing AssetMap (All = Both + Load). [default: None]
+  --map_type <JSON|MessagePack|None|XML>              AssetMap output type. [default: XML]
+  --map_name <map_name>                               Specify AssetMap file name or path. The extension follows --map_type, the file is looked up in the output folder then the current directory. [default: assets_map]
+  --unity_version <unity_version>                     Specify Unity version.
+  --group_assets <ByContainer|BySource|ByType|None>   Specify how exported assets should be grouped. [default: ByType]
+  --export_type <Convert|Dump|JSON|Raw>               Specify how assets should be exported. [default: Convert]
+  --key <key>                                         XOR key to decrypt MiHoYoBinData.
+  --ai_file <ai_file>                                 Specify asset_index json file path (to recover GI containers).
+  --dummy_dlls <dummy_dlls>                           Specify DummyDll path.
+  --version                                           Show version information
+  -?, -h, --help                                      Show help and usage information
+```
+Notes:
+- `--game` takes a preset name; run once with an invalid name to print every supported one.
+- `--names` / `--containers` take one or more regexes, or a single path to a text file with one regex per line.
+- `--map_op` values:
+
+  | Value | Effect |
+  |---|---|
+  | `None` | Export only. |
+  | `CABMap` | Load the existing CABMap `Maps/<map_name>.bin`. |
+  | `CABMap,Load` | Build the CABMap, then export. |
+  | `AssetMap` | Build the AssetMap into the output folder. |
+  | `AssetMap,Load` | Load an existing AssetMap, then export the assets it lists. |
+  | `Both` | Build both maps. |
+  | `All` | Build both maps, then export. |
+
+- When loading, `--map_name` gets the extension of every `--map_type` flag and is looked up in the output folder, then in the current directory. A full path can be given instead, its format follows its extension.
+- The CLI output folder is its own (`AssetStudio.CLI/bin`), it ships the native libraries and can be distributed on its own.
+
+Examples:
+```
+AssetStudio.CLI "C:\Game" "D:\Export" --game Normal --types Texture2D Sprite AudioClip
+AssetStudio.CLI "C:\Game" "D:\Export" --game Normal --names "^ui_" "^icon"
+AssetStudio.CLI "C:\Game" "D:\Export" --game Normal --map_op AssetMap --map_type XML,JSON,MessagePack
+AssetStudio.CLI "C:\Game" "D:\Export" --game Normal --map_op AssetMap,Load --map_type XML --map_name assets_map
 ```
 _____________________________________________________________________________________________________________________________
 NOTES:
