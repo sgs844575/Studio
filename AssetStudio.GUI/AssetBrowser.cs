@@ -383,10 +383,10 @@ namespace AssetStudio.GUI
                 assetDataGridView.Refresh();
             }
         }
-        private void AssetBrowser_FormClosing(object sender, FormClosingEventArgs e)
+        protected override void OnFormClosing(FormClosingEventArgs e)
         {
             Clear();
-            base.OnClosing(e);
+            base.OnFormClosing(e);
         }
         public void Clear()
         {

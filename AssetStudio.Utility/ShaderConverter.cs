@@ -1049,10 +1049,10 @@ namespace AssetStudio
                             try
                             {
                                 var programCodeSpan = m_ProgramCode.AsSpan();
-                                var g = Compiler.Disassemble(programCodeSpan.GetPinnableReference(), programCodeSpan.Length, DisasmFlags.None, "");
+                                var g = Disassemble(programCodeSpan);
 
                                 sb.Append($"// hash: {ComputeHash64(programCodeSpan):x8}\n");
-                                sb.Append(g.AsString());
+                                sb.Append(g);
                             }
                             catch (Exception e)
                             {
@@ -1101,8 +1101,8 @@ namespace AssetStudio
 
                                 try
                                 {
-                                    var g = Compiler.Disassemble(buffSpan.GetPinnableReference(), buffSpan.Length, DisasmFlags.None, "");
-                                    sb.Append(g.AsString());
+                                    var g = Disassemble(buffSpan);
+                                    sb.Append(g);
                                 }
                                 catch (Exception ex)
                                 {
@@ -1155,6 +1155,17 @@ namespace AssetStudio
             sb.Append('"');
             return sb.ToString();
         }
+
+        //Vortice 3.9 takes a raw pointer instead of a ref, so the buffer has to be pinned here.
+        //Passing GetPinnableReference() directly to the IntPtr parameter compiles but hands over the first byte as the address.
+        private static unsafe string Disassemble(ReadOnlySpan<byte> code)
+        {
+            fixed (byte* pSrcData = code)
+            {
+                return Compiler.Disassemble((IntPtr)pSrcData, (PointerUSize)(nuint)code.Length, DisasmFlags.None, "").AsString();
+            }
+        }
+
         public ulong ComputeHash64(Span<byte> data)
         {
             ulong hval = 0;
