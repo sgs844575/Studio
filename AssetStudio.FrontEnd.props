@@ -1,0 +1,86 @@
+<Project>
+
+  <!-- Shared by AssetStudio.GUI and AssetStudio.CLI. Ships the prebuilt native libraries from AssetStudio.GUI\Libraries
+       next to the exe (x86\ and x64\), so that either front end can be built and published on its own. -->
+  <PropertyGroup>
+    <StudioLibraries>$(MSBuildThisFileDirectory)AssetStudio.GUI\Libraries\</StudioLibraries>
+    <FBXNativeBin Condition="'$(SolutionDir)' != ''">$(SolutionDir)AssetStudio.FBXNative\bin\</FBXNativeBin>
+    <FBXNativeBin Condition="'$(SolutionDir)' == ''">$(MSBuildThisFileDirectory)AssetStudio.FBXNative\bin\</FBXNativeBin>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ContentWithTargetPath Include="$(StudioLibraries)x86\AssetStudio.FBXNative.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x86\AssetStudio.FBXNative.dll</TargetPath>
+    </ContentWithTargetPath>
+    <ContentWithTargetPath Include="$(StudioLibraries)x64\AssetStudio.FBXNative.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x64\AssetStudio.FBXNative.dll</TargetPath>
+    </ContentWithTargetPath>
+
+    <ContentWithTargetPath Include="$(StudioLibraries)x86\fmod.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x86\fmod.dll</TargetPath>
+    </ContentWithTargetPath>
+    <ContentWithTargetPath Include="$(StudioLibraries)x64\fmod.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x64\fmod.dll</TargetPath>
+    </ContentWithTargetPath>
+
+    <ContentWithTargetPath Include="$(StudioLibraries)x86\acl.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x86\acl.dll</TargetPath>
+    </ContentWithTargetPath>
+    <ContentWithTargetPath Include="$(StudioLibraries)x64\acl.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x64\acl.dll</TargetPath>
+    </ContentWithTargetPath>
+
+    <ContentWithTargetPath Include="$(StudioLibraries)x86\sracl.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x86\sracl.dll</TargetPath>
+    </ContentWithTargetPath>
+    <ContentWithTargetPath Include="$(StudioLibraries)x64\sracl.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x64\sracl.dll</TargetPath>
+    </ContentWithTargetPath>
+
+    <ContentWithTargetPath Include="$(StudioLibraries)x86\acldb.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x86\acldb.dll</TargetPath>
+    </ContentWithTargetPath>
+    <ContentWithTargetPath Include="$(StudioLibraries)x64\acldb.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x64\acldb.dll</TargetPath>
+    </ContentWithTargetPath>
+
+    <ContentWithTargetPath Include="$(StudioLibraries)x86\HLSLDecompiler.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x86\HLSLDecompiler.dll</TargetPath>
+    </ContentWithTargetPath>
+    <ContentWithTargetPath Include="$(StudioLibraries)x64\HLSLDecompiler.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x64\HLSLDecompiler.dll</TargetPath>
+    </ContentWithTargetPath>
+    <ContentWithTargetPath Include="$(StudioLibraries)x86\BinaryDecompiler.lib">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x86\BinaryDecompiler.lib</TargetPath>
+    </ContentWithTargetPath>
+    <ContentWithTargetPath Include="$(StudioLibraries)x64\BinaryDecompiler.lib">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <TargetPath>x64\BinaryDecompiler.lib</TargetPath>
+    </ContentWithTargetPath>
+  </ItemGroup>
+
+  <!-- Overlay a freshly built AssetStudio.FBXNative (needs the FBX SDK) on top of the prebuilt one -->
+  <Target Name="CopyExtraFiles" AfterTargets="AfterBuild">
+    <Copy SourceFiles="$(FBXNativeBin)Win32\$(Configuration)\AssetStudio.FBXNative.dll" DestinationFolder="$(TargetDir)x86" ContinueOnError="true" />
+    <Copy SourceFiles="$(FBXNativeBin)x64\$(Configuration)\AssetStudio.FBXNative.dll" DestinationFolder="$(TargetDir)x64" ContinueOnError="true" />
+  </Target>
+
+  <Target Name="PublishExtraFiles" AfterTargets="Publish">
+    <Copy SourceFiles="$(TargetDir)x86\AssetStudio.FBXNative.dll" DestinationFolder="$(PublishDir)x86" ContinueOnError="true" />
+    <Copy SourceFiles="$(TargetDir)x64\AssetStudio.FBXNative.dll" DestinationFolder="$(PublishDir)x64" ContinueOnError="true" />
+  </Target>
+
+</Project>
