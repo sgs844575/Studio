@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -119,124 +118,11 @@ namespace AssetStudio.GUI
         }
         private void BuildAssetData(List<AssetItem> exportableAssets, AssetEntry[] entries)
         {
-            var objectAssetItemDic = new Dictionary<Object, AssetItem>();
-            var mihoyoBinDataNames = new List<(PPtr<Object>, string)>();
-            var containers = new List<(PPtr<Object>, string)>();
-            foreach (var assetsFile in assetsManager.assetsFileList)
-            {
-                foreach (var asset in assetsFile.Objects)
-                {
-                    ProcessAssetData(asset, exportableAssets, objectAssetItemDic, mihoyoBinDataNames, containers);
-                }
-            }
-            foreach ((var pptr, var name) in mihoyoBinDataNames)
-            {
-                if (pptr.TryGet<MiHoYoBinData>(out var obj))
-                {
-                    var assetItem = objectAssetItemDic[obj];
-                    if (int.TryParse(name, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hash))
-                    {
-                        assetItem.Text = name;
-                        assetItem.Container = hash.ToString();
-                    }
-                    else assetItem.Text = $"BinFile #{assetItem.m_PathID}";
-                }
-            }
-            foreach ((var pptr, var container) in containers)
-            {
-                if (pptr.TryGet(out var obj))
-                {
-                    var item = objectAssetItemDic[obj];
-                    item.Container = container;
-                }
-            }
-            containers.Clear();
-
-            var matches = exportableAssets.Where(asset => entries.Any(x => x.Container == asset.Container && x.Name == asset.Text && x.Type == asset.Type && x.PathID == asset.m_PathID)).ToArray();
-            exportableAssets.Clear();
-            exportableAssets.AddRange(matches);
-        }
-        private void ProcessAssetData(Object asset, List<AssetItem> exportableAssets, Dictionary<Object, AssetItem> objectAssetItemDic, List<(PPtr<Object>, string)> mihoyoBinDataNames, List<(PPtr<Object>, string)> containers)
-        {
-            var assetItem = new AssetItem(asset);
-            objectAssetItemDic.Add(asset, assetItem);
-            var exportable = false;
-            switch (asset)
-            {
-                case GameObject m_GameObject:
-                    exportable = ClassIDType.GameObject.CanExport() && m_GameObject.HasModel();
-                    break;
-                case Texture2D m_Texture2D:
-                    if (!string.IsNullOrEmpty(m_Texture2D.m_StreamData?.path))
-                        assetItem.FullSize = asset.byteSize + m_Texture2D.m_StreamData.size;
-                    exportable = ClassIDType.Texture2D.CanExport();
-                    break;
-                case AudioClip m_AudioClip:
-                    if (!string.IsNullOrEmpty(m_AudioClip.m_Source))
-                        assetItem.FullSize = asset.byteSize + m_AudioClip.m_Size;
-                    exportable = ClassIDType.AudioClip.CanExport();
-                    break;
-                case VideoClip m_VideoClip:
-                    if (!string.IsNullOrEmpty(m_VideoClip.m_OriginalPath))
-                        assetItem.FullSize = asset.byteSize + m_VideoClip.m_ExternalResources.m_Size;
-                    exportable = ClassIDType.VideoClip.CanExport();
-                    break;
-                case MonoBehaviour m_MonoBehaviour:
-                    exportable = ClassIDType.MonoBehaviour.CanExport();
-                    break;
-                case AssetBundle m_AssetBundle:
-                    foreach (var m_Container in m_AssetBundle.m_Container)
-                    {
-                        var preloadIndex = m_Container.Value.preloadIndex;
-                        var preloadSize = m_Container.Value.preloadSize;
-                        var preloadEnd = preloadIndex + preloadSize;
-                        for (int k = preloadIndex; k < preloadEnd; k++)
-                        {
-                            containers.Add((m_AssetBundle.m_PreloadTable[k], m_Container.Key));
-                        }
-                    }
-
-                    exportable = ClassIDType.AssetBundle.CanExport();
-                    break;
-                case IndexObject m_IndexObject:
-                    foreach (var index in m_IndexObject.AssetMap)
-                    {
-                        mihoyoBinDataNames.Add((index.Value.Object, index.Key));
-                    }
-
-                    exportable = ClassIDType.IndexObject.CanExport();
-                    break;
-                case ResourceManager m_ResourceManager:
-                    foreach (var m_Container in m_ResourceManager.m_Container)
-                    {
-                        containers.Add((m_Container.Value, m_Container.Key));
-                    }
-
-                    exportable = ClassIDType.ResourceManager.CanExport();
-                    break;
-                case Mesh _ when ClassIDType.Mesh.CanExport():
-                case TextAsset _ when ClassIDType.TextAsset.CanExport():
-                case AnimationClip _ when ClassIDType.AnimationClip.CanExport():
-                case Font _ when ClassIDType.Font.CanExport():
-                case MovieTexture _ when ClassIDType.MovieTexture.CanExport():
-                case Sprite _ when ClassIDType.Sprite.CanExport():
-                case Material _ when ClassIDType.Material.CanExport():
-                case MiHoYoBinData _ when ClassIDType.MiHoYoBinData.CanExport():
-                case Shader _ when ClassIDType.Shader.CanExport():
-                case Animator _ when ClassIDType.Animator.CanExport():
-                    exportable = true;
-                    break;
-            }
-
-            if (assetItem.Text == "")
-            {
-                assetItem.Text = assetItem.TypeString + assetItem.UniqueID;
-            }
-
-            if (exportable)
-            {
-                exportableAssets.Add(assetItem);
-            }
+            //the AssetMaps are always built with containers, whatever the main window skips
+            var items = AssetEnumerator.Enumerate(assetsManager.assetsFileList, Studio.Game, false).Items;
+            exportableAssets.AddRange(items
+                .Where(asset => asset.Exportable && entries.Any(x => x.Container == asset.Container && x.Name == asset.Text && x.Type == asset.Type && x.PathID == asset.m_PathID))
+                .Select(x => new AssetItem(x)));
         }
         private void FilterAssetDataGrid()
         {

@@ -2028,22 +2028,13 @@ namespace AssetStudio.GUI
                 assetListView.BeginUpdate();
                 foreach (var asset in exportableAssets)
                 {
-                    if (int.TryParse(asset.Container, out var value))
+                    if (ResourceIndex.TryGetContainer(asset.Container, asset.SourceFile.originalPath, out var path))
                     {
-                        var last = unchecked((uint)value);
-                        var name = Path.GetFileNameWithoutExtension(asset.SourceFile.originalPath);
-                        if (uint.TryParse(name, out var id))
+                        asset.Container = path;
+                        asset.SubItems[1].Text = path;
+                        if (asset.Type == ClassIDType.MiHoYoBinData)
                         {
-                            var path = ResourceIndex.GetContainer(id, last);
-                            if (!string.IsNullOrEmpty(path))
-                            {
-                                asset.Container = path;
-                                asset.SubItems[1].Text = path;
-                                if (asset.Type == ClassIDType.MiHoYoBinData)
-                                {
-                                    asset.Text = Path.GetFileNameWithoutExtension(path);
-                                }
-                            }
+                            asset.Text = Path.GetFileNameWithoutExtension(path);
                         }
                     }
                 }

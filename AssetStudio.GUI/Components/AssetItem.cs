@@ -15,15 +15,22 @@ namespace AssetStudio.GUI
         public string UniqueID;
         public GameObjectTreeNode TreeNode;
 
-        public AssetItem(Object asset)
+        public AssetItem(AssetRecord info)
         {
-            Asset = asset;
-            Text = asset.Name;
-            SourceFile = asset.assetsFile;
-            Type = asset.type;
-            TypeString = Type.ToString();
-            m_PathID = asset.m_PathID;
-            FullSize = asset.byteSize;
+            Asset = info.Asset;
+            Text = info.Text;
+            SourceFile = info.SourceFile;
+            Container = info.Container;
+            Type = info.Type;
+            TypeString = info.TypeString;
+            m_PathID = info.m_PathID;
+            FullSize = info.FullSize;
+            InfoText = info.InfoText;
+            UniqueID = info.UniqueID;
+        }
+
+        public AssetItem(Object asset) : this(new AssetRecord(asset))
+        {
         }
 
         public void SetSubItems()

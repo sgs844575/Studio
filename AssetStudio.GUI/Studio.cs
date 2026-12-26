@@ -203,187 +203,39 @@ namespace AssetStudio.GUI
             return extractedCount;
         }
 
-        public static void UpdateContainers()
-        {
-            if (exportableAssets.Count > 0)
-            {
-                Logger.Info("Updating Containers...");
-                foreach (var asset in exportableAssets)
-                {
-                    if (int.TryParse(asset.Container, out var value))
-                    {
-                        var last = unchecked((uint)value);
-                        var name = Path.GetFileNameWithoutExtension(asset.SourceFile.originalPath);
-                        if (uint.TryParse(name, out var id))
-                        {
-                            var path = ResourceIndex.GetContainer(id, last);
-                            if (!string.IsNullOrEmpty(path))
-                            {
-                                asset.Container = path;
-                                if (asset.Type == ClassIDType.MiHoYoBinData)
-                                {
-                                    asset.Text = Path.GetFileNameWithoutExtension(path);
-                                }
-                            }
-                        }
-                    }
-                }
-                Logger.Info("Updated !!");
-            }
-        }
-
         public static (string, List<TreeNode>) BuildAssetData()
         {
             StatusStripUpdate("Building asset list...");
 
-            int i = 0;
-            string productName = null;
-            var objectCount = assetsManager.assetsFileList.Sum(x => x.Objects.Count);
-            var objectAssetItemDic = new Dictionary<Object, AssetItem>(objectCount);
-            var mihoyoBinDataNames = new List<(PPtr<Object>, string)>();
-            var containers = new List<(PPtr<Object>, string)>();
-            Progress.Reset();
-            foreach (var assetsFile in assetsManager.assetsFileList)
+            var assetList = AssetEnumerator.Enumerate(assetsManager.assetsFileList, Game, SkipContainer, token: assetsManager.tokenSource.Token);
+            if (assetList == null)
             {
-                foreach (var asset in assetsFile.Objects)
-                {
-                    if (assetsManager.tokenSource.IsCancellationRequested)
-                    {
-                        Logger.Info("Building asset list has been cancelled !!");
-                        return (string.Empty, Array.Empty<TreeNode>().ToList());
-                    }
-                    var assetItem = new AssetItem(asset);
-                    objectAssetItemDic.Add(asset, assetItem);
-                    assetItem.UniqueID = "#" + i;
-                    var exportable = false;
-                    switch (asset)
-                    {
-                        case Texture2D m_Texture2D:
-                            if (!string.IsNullOrEmpty(m_Texture2D.m_StreamData?.path))
-                                assetItem.FullSize = asset.byteSize + m_Texture2D.m_StreamData.size;
-                            exportable = ClassIDType.Texture2D.CanExport();
-                            break;
-                        case AudioClip m_AudioClip:
-                            if (!string.IsNullOrEmpty(m_AudioClip.m_Source))
-                                assetItem.FullSize = asset.byteSize + m_AudioClip.m_Size;
-                            exportable = ClassIDType.AudioClip.CanExport();
-                            break;
-                        case VideoClip m_VideoClip:
-                            if (!string.IsNullOrEmpty(m_VideoClip.m_OriginalPath))
-                                assetItem.FullSize = asset.byteSize + m_VideoClip.m_ExternalResources.m_Size;
-                            exportable = ClassIDType.VideoClip.CanExport();
-                            break;
-                        case PlayerSettings m_PlayerSettings:
-                            productName = m_PlayerSettings.productName;
-                            exportable = ClassIDType.PlayerSettings.CanExport();
-                            break;
-                        case AssetBundle m_AssetBundle:
-                            if (!SkipContainer)
-                            {
-                                foreach (var m_Container in m_AssetBundle.m_Container)
-                                {
-                                    var preloadIndex = m_Container.Value.preloadIndex;
-                                    var preloadSize = m_Container.Value.preloadSize;
-                                    var preloadEnd = preloadIndex + preloadSize;
-                                    for (int k = preloadIndex; k < preloadEnd; k++)
-                                    {
-                                        containers.Add((m_AssetBundle.m_PreloadTable[k], m_Container.Key));
-                                    }
-                                }
-                            }
-
-                            exportable = ClassIDType.AssetBundle.CanExport();
-                            break;
-                        case IndexObject m_IndexObject:
-                            foreach(var index in m_IndexObject.AssetMap)
-                            {
-                                mihoyoBinDataNames.Add((index.Value.Object, index.Key));
-                            }
-
-                            exportable = ClassIDType.IndexObject.CanExport();
-                            break;
-                        case ResourceManager m_ResourceManager:
-                            foreach (var m_Container in m_ResourceManager.m_Container)
-                            {
-                                containers.Add((m_Container.Value, m_Container.Key));
-                            }
-
-                            exportable = ClassIDType.ResourceManager.CanExport();
-                            break;
-                        case Mesh _ when ClassIDType.Mesh.CanExport():
-                        case TextAsset _ when ClassIDType.TextAsset.CanExport():
-                        case AnimationClip _ when ClassIDType.AnimationClip.CanExport():
-                        case Font _ when ClassIDType.Font.CanExport():
-                        case MovieTexture _ when ClassIDType.MovieTexture.CanExport():
-                        case Sprite _ when ClassIDType.Sprite.CanExport():
-                        case Material _ when ClassIDType.Material.CanExport():
-                        case MiHoYoBinData _ when ClassIDType.MiHoYoBinData.CanExport():
-                        case Shader _ when ClassIDType.Shader.CanExport():
-                        case Animator _ when ClassIDType.Animator.CanExport():
-                        case MonoBehaviour _ when ClassIDType.MonoBehaviour.CanExport():
-                            exportable = true;
-                            break;
-                    }
-                    if (assetItem.Text == "")
-                    {
-                        assetItem.Text = assetItem.TypeString + assetItem.UniqueID;
-                    }
-                    if (Properties.Settings.Default.displayAll || exportable)
-                    {
-                        exportableAssets.Add(assetItem);
-                    }
-                    Progress.Report(++i, objectCount);
-                }
+                Logger.Info("Building asset list has been cancelled !!");
+                return (string.Empty, Array.Empty<TreeNode>().ToList());
             }
-            foreach((var pptr, var name) in mihoyoBinDataNames)
+
+            var objectAssetItemDic = new Dictionary<Object, AssetItem>(assetList.Items.Count);
+            foreach (var info in assetList.Items)
             {
-                if (assetsManager.tokenSource.IsCancellationRequested)
+                var assetItem = new AssetItem(info);
+                objectAssetItemDic.Add(assetItem.Asset, assetItem);
+                if (Properties.Settings.Default.displayAll || info.Exportable)
                 {
-                        Logger.Info("Processing asset names has been cancelled !!");
-                    return (string.Empty, Array.Empty<TreeNode>().ToList());
-                }
-                if (pptr.TryGet<MiHoYoBinData>(out var obj))
-                {
-                    var assetItem = objectAssetItemDic[obj];
-                    if (int.TryParse(name, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hash))
-                    {
-                        assetItem.Text = name;
-                        assetItem.Container = hash.ToString();
-                    }
-                    else assetItem.Text = $"BinFile #{assetItem.m_PathID}";
-                }
-            }
-            if (!SkipContainer)
-            {
-                foreach ((var pptr, var container) in containers)
-                {
-                    if (assetsManager.tokenSource.IsCancellationRequested)
-                    {
-                        Logger.Info("Processing containers been cancelled !!");
-                        return (string.Empty, Array.Empty<TreeNode>().ToList());
-                    }
-                    if (pptr.TryGet(out var obj))
-                    {
-                        objectAssetItemDic[obj].Container = container;
-                    }
-                }
-                containers.Clear();
-                if (Game.Type.IsGISubGroup())
-                {
-                    UpdateContainers();
+                    exportableAssets.Add(assetItem);
                 }
             }
             foreach (var tmp in exportableAssets)
             {
                 if (assetsManager.tokenSource.IsCancellationRequested)
                 {
-                    Logger.Info("Processing subitems been cancelled !!");
+                    Logger.Info("Building asset list has been cancelled !!");
                     return (string.Empty, Array.Empty<TreeNode>().ToList());
                 }
                 tmp.SetSubItems();
             }
 
             visibleAssets = exportableAssets;
+
 
             StatusStripUpdate("Building tree structure...");
 
@@ -484,7 +336,7 @@ namespace AssetStudio.GUI
 
             objectAssetItemDic.Clear();
 
-            return (productName, treeNodeCollection);
+            return (assetList.ProductName, treeNodeCollection);
         }
 
         public static Dictionary<string, SortedDictionary<int, TypeTreeItem>> BuildClassStructure()
