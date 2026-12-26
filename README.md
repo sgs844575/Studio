@@ -35,6 +35,7 @@ Options:
   --unity_version <unity_version>                     Specify Unity version.
   --group_assets <ByContainer|BySource|ByType|None>   Specify how exported assets should be grouped. [default: ByType]
   --export_type <Convert|Dump|JSON|Raw>               Specify how assets should be exported. [default: Convert]
+  --merge_objects                                     With Convert, export the GameObjects of each file as one model instead of one per GameObject.
   --key <key>                                         XOR key to decrypt MiHoYoBinData.
   --ai_file <ai_file>                                 Specify asset_index json file path (to recover GI containers).
   --dummy_dlls <dummy_dlls>                           Specify DummyDll path.

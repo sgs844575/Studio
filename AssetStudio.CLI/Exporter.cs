@@ -9,7 +9,7 @@ namespace AssetStudio.CLI
 {
     internal static class Exporter
     {
-        public static bool ExportTexture2D(AssetItem item, string exportPath)
+        public static bool ExportTexture2D(AssetRecord item, string exportPath)
         {
             var m_Texture2D = (Texture2D)item.Asset;
             if (Properties.Settings.Default.convertTexture)
@@ -38,7 +38,7 @@ namespace AssetStudio.CLI
             }
         }
 
-        public static bool ExportAudioClip(AssetItem item, string exportPath)
+        public static bool ExportAudioClip(AssetRecord item, string exportPath)
         {
             var m_AudioClip = (AudioClip)item.Asset;
             var m_AudioData = m_AudioClip.m_AudioData.GetData();
@@ -63,7 +63,7 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportShader(AssetItem item, string exportPath)
+        public static bool ExportShader(AssetRecord item, string exportPath)
         {
             if (!TryExportFile(exportPath, item, ".shader", out var exportFullPath))
                 return false;
@@ -73,7 +73,7 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportTextAsset(AssetItem item, string exportPath)
+        public static bool ExportTextAsset(AssetRecord item, string exportPath)
         {
             var m_TextAsset = (TextAsset)(item.Asset);
             var extension = ".txt";
@@ -90,7 +90,7 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportMonoBehaviour(AssetItem item, string exportPath)
+        public static bool ExportMonoBehaviour(AssetRecord item, string exportPath)
         {
             if (!TryExportFile(exportPath, item, ".json", out var exportFullPath))
                 return false;
@@ -106,7 +106,7 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportMiHoYoBinData(AssetItem item, string exportPath)
+        public static bool ExportMiHoYoBinData(AssetRecord item, string exportPath)
         {
             string exportFullPath;
             if (item.Asset is MiHoYoBinData m_MiHoYoBinData)
@@ -147,7 +147,7 @@ namespace AssetStudio.CLI
             return false;
         }
 
-        public static bool ExportFont(AssetItem item, string exportPath)
+        public static bool ExportFont(AssetRecord item, string exportPath)
         {
             var m_Font = (Font)item.Asset;
             if (m_Font.m_FontData != null)
@@ -165,7 +165,7 @@ namespace AssetStudio.CLI
             return false;
         }
 
-        public static bool ExportMesh(AssetItem item, string exportPath)
+        public static bool ExportMesh(AssetRecord item, string exportPath)
         {
             var m_Mesh = (Mesh)item.Asset;
             if (m_Mesh.m_VertexCount <= 0)
@@ -247,7 +247,7 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportVideoClip(AssetItem item, string exportPath)
+        public static bool ExportVideoClip(AssetRecord item, string exportPath)
         {
             var m_VideoClip = (VideoClip)item.Asset;
             if (m_VideoClip.m_ExternalResources.m_Size > 0)
@@ -260,7 +260,7 @@ namespace AssetStudio.CLI
             return false;
         }
 
-        public static bool ExportMovieTexture(AssetItem item, string exportPath)
+        public static bool ExportMovieTexture(AssetRecord item, string exportPath)
         {
             var m_MovieTexture = (MovieTexture)item.Asset;
             if (!TryExportFile(exportPath, item, ".ogv", out var exportFullPath))
@@ -269,7 +269,7 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportSprite(AssetItem item, string exportPath)
+        public static bool ExportSprite(AssetRecord item, string exportPath)
         {
             var type = Properties.Settings.Default.convertType;
             if (!TryExportFile(exportPath, item, "." + type.ToString().ToLower(), out var exportFullPath))
@@ -289,7 +289,7 @@ namespace AssetStudio.CLI
             return false;
         }
 
-        public static bool ExportRawFile(AssetItem item, string exportPath)
+        public static bool ExportRawFile(AssetRecord item, string exportPath)
         {
             if (!TryExportFile(exportPath, item, ".dat", out var exportFullPath))
                 return false;
@@ -297,9 +297,13 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        private static bool TryExportFile(string dir, AssetItem item, string extension, out string fullPath)
+        private static bool TryExportFile(string dir, AssetRecord item, string extension, out string fullPath)
         {
-            var fileName = FixFileName(item.Text);
+            return TryExportFile(dir, FixFileName(item.Text), extension, out fullPath);
+        }
+
+        private static bool TryExportFile(string dir, string fileName, string extension, out string fullPath)
+        {
             fullPath = Path.Combine(dir, $"{fileName}{extension}");
             if (!File.Exists(fullPath))
             {
@@ -320,7 +324,7 @@ namespace AssetStudio.CLI
             return false;
         }
 
-        private static bool TryExportFolder(string dir, AssetItem item, out string fullPath)
+        private static bool TryExportFolder(string dir, AssetRecord item, out string fullPath)
         {
             var fileName = FixFileName(item.Text);
             fullPath = Path.Combine(dir, fileName);
@@ -342,7 +346,7 @@ namespace AssetStudio.CLI
             return false;
         }
 
-        public static bool ExportAnimationClip(AssetItem item, string exportPath)
+        public static bool ExportAnimationClip(AssetRecord item, string exportPath)
         {
             if (!TryExportFile(exportPath, item, ".anim", out var exportFullPath))
                 return false;
@@ -354,7 +358,7 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportAnimator(AssetItem item, string exportPath, List<AssetItem> animationList = null)
+        public static bool ExportAnimator(AssetRecord item, string exportPath, List<AssetRecord> animationList = null)
         {
             if (!TryExportFolder(exportPath, item, out var exportFullPath))
                 return false;
@@ -379,7 +383,7 @@ namespace AssetStudio.CLI
                 Directory.CreateDirectory(materialExportPath);
                 foreach (var material in options.materials)
                 {
-                    var matItem = new AssetItem(material);
+                    var matItem = new AssetRecord(material);
                     ExportJSONFile(matItem, materialExportPath);
                 }
             }
@@ -387,7 +391,7 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportGameObject(AssetItem item, string exportPath, List <AssetItem> animationList = null)
+        public static bool ExportGameObject(AssetRecord item, string exportPath, List <AssetRecord> animationList = null)
         {
             if (!TryExportFolder(exportPath, item, out var exportFullPath))
                 return false;
@@ -396,7 +400,7 @@ namespace AssetStudio.CLI
             return ExportGameObject(m_GameObject, exportFullPath + Path.DirectorySeparatorChar, animationList);
         }
 
-        public static bool ExportGameObject(GameObject gameObject, string exportPath, List<AssetItem> animationList = null)
+        public static bool ExportGameObject(GameObject gameObject, string exportPath, List<AssetRecord> animationList = null)
         {
             var options = new ModelConverter.Options()
             {
@@ -423,12 +427,74 @@ namespace AssetStudio.CLI
                 Directory.CreateDirectory(materialExportPath);
                 foreach (var material in options.materials)
                 {
-                    var matItem = new AssetItem(material);
+                    var matItem = new AssetRecord(material);
                     ExportJSONFile(matItem, materialExportPath);
                 }
             }
             exportPath = exportPath + FixFileName(gameObject.m_Name) + ".fbx";
             ExportFbx(convert, exportPath);
+            return true;
+        }
+
+        //Exports the GameObjects as one model named after their file. The children of a listed
+        //GameObject are part of the model through their parent, so only the uppermost ones are converted.
+        public static bool ExportGameObjectMerge(AssetRecord[] items, string exportPath)
+        {
+            var gameObjects = items.Select(x => (GameObject)x.Asset).ToList();
+            var source = gameObjects[0].assetsFile.originalPath;
+            var fileName = FixFileName(string.IsNullOrEmpty(source) ? gameObjects[0].assetsFile.fileName : Path.GetFileNameWithoutExtension(source));
+
+            var listed = new HashSet<GameObject>(gameObjects);
+            var roots = new List<GameObject>();
+            foreach (var m_GameObject in gameObjects)
+            {
+                var isChild = false;
+                var transform = m_GameObject.m_Transform;
+                while (transform != null && transform.m_Father.TryGet(out var m_Father))
+                {
+                    if (m_Father.m_GameObject.TryGet(out var parent) && listed.Contains(parent))
+                    {
+                        isChild = true;
+                        break;
+                    }
+                    transform = m_Father;
+                }
+                if (!isChild)
+                {
+                    roots.Add(m_GameObject);
+                }
+            }
+
+            var options = new ModelConverter.Options()
+            {
+                imageFormat = Properties.Settings.Default.convertType,
+                game = Studio.Game,
+                collectAnimations = Properties.Settings.Default.collectAnimations,
+                exportMaterials = Properties.Settings.Default.exportMaterials,
+                materials = new HashSet<Material>(),
+                uvs = JsonConvert.DeserializeObject<Dictionary<string, (bool, int)>>(Properties.Settings.Default.uvs),
+                texs = JsonConvert.DeserializeObject<Dictionary<string, int>>(Properties.Settings.Default.texs),
+            };
+            var convert = new ModelConverter(fileName, roots, options);
+            if (convert.MeshList.Count == 0)
+            {
+                Logger.Info($"The GameObjects of {fileName} have no mesh, skipping...");
+                return false;
+            }
+            if (!TryExportFile(exportPath, fileName, ".fbx", out var exportFullPath))
+                return false;
+            if (options.exportMaterials)
+            {
+                var materialExportPath = Path.Combine(exportPath, "Materials");
+                Directory.CreateDirectory(materialExportPath);
+                foreach (var material in options.materials)
+                {
+                    var matItem = new AssetRecord(material);
+                    ExportJSONFile(matItem, materialExportPath);
+                }
+            }
+            Logger.Info($"Exporting the merged model {fileName}.fbx ({roots.Count} objects)");
+            ExportFbx(convert, exportFullPath);
             return true;
         }
 
@@ -451,7 +517,7 @@ namespace AssetStudio.CLI
             ModelExporter.ExportFbx(exportPath, convert, exportOptions);
         }
 
-        public static bool ExportDumpFile(AssetItem item, string exportPath)
+        public static bool ExportDumpFile(AssetRecord item, string exportPath)
         {
             if (!TryExportFile(exportPath, item, ".txt", out var exportFullPath))
                 return false;
@@ -469,7 +535,7 @@ namespace AssetStudio.CLI
             return false;
         }
 
-        public static bool ExportConvertFile(AssetItem item, string exportPath)
+        public static bool ExportConvertFile(AssetRecord item, string exportPath)
         {
             switch (item.Type)
             {
@@ -508,7 +574,7 @@ namespace AssetStudio.CLI
             }
         }
 
-        public static bool ExportJSONFile(AssetItem item, string exportPath)
+        public static bool ExportJSONFile(AssetRecord item, string exportPath)
         {
             if (!TryExportFile(exportPath, item, ".json", out var exportFullPath))
                 return false;

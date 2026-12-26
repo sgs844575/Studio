@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using System.Globalization;
 using static AssetStudio.CLI.Exporter;
 
 namespace AssetStudio.CLI
@@ -25,7 +24,7 @@ namespace AssetStudio.CLI
         public static bool SkipContainer = false;
         public static AssetsManager assetsManager = new AssetsManager() { ResolveDependencies = false };
         public static AssemblyLoader assemblyLoader = new AssemblyLoader();
-        public static List<AssetItem> exportableAssets = new List<AssetItem>();
+        public static List<AssetRecord> exportableAssets = new List<AssetRecord>();
 
         public static int ExtractFolder(string path, string savePath)
         {
@@ -194,206 +193,42 @@ namespace AssetStudio.CLI
             return extractedCount;
         }
 
-        public static void UpdateContainers()
-        {
-            if (exportableAssets.Count > 0)
-            {
-                Logger.Info("Updating Containers...");
-                foreach (var asset in exportableAssets)
-                {
-                    if (int.TryParse(asset.Container, out var value))
-                    {
-                        var last = unchecked((uint)value);
-                        var name = Path.GetFileNameWithoutExtension(asset.SourceFile.originalPath);
-                        if (uint.TryParse(name, out var id))
-                        {
-                            var path = ResourceIndex.GetContainer(id, last);
-                            if (!string.IsNullOrEmpty(path))
-                            {
-                                asset.Container = path;
-                                if (asset.Type == ClassIDType.MiHoYoBinData)
-                                {
-                                    asset.Text = Path.GetFileNameWithoutExtension(path);
-                                }
-                            }
-                        }
-                    }
-                }
-                Logger.Info("Updated !!");
-            }
-        }
-
         public static void BuildAssetData(ClassIDType[] typeFilters, Regex[] nameFilters, Regex[] containerFilters, ref int i)
         {
-            var objectAssetItemDic = new Dictionary<Object, AssetItem>();
-            var mihoyoBinDataNames = new List<(PPtr<Object>, string)>();
-            var containers = new List<(PPtr<Object>, string)>();
-            foreach (var assetsFile in assetsManager.assetsFileList)
-            {
-                foreach (var asset in assetsFile.Objects)
-                {
-                    ProcessAssetData(asset, objectAssetItemDic, mihoyoBinDataNames, containers, ref i);
-                }
-            }
-            foreach ((var pptr, var name) in mihoyoBinDataNames)
-            {
-                if (pptr.TryGet<MiHoYoBinData>(out var obj))
-                {
-                    var assetItem = objectAssetItemDic[obj];
-                    if (int.TryParse(name, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hash))
-                    {
-                        assetItem.Text = name;
-                        assetItem.Container = hash.ToString();
-                    }
-                    else assetItem.Text = $"BinFile #{assetItem.m_PathID}";
-                }
-            }
-            if (!SkipContainer)
-            {
-                foreach ((var pptr, var container) in containers)
-                {
-                    if (pptr.TryGet(out var obj))
-                    {
-                        objectAssetItemDic[obj].Container = container;
-                    }
-                }
-                containers.Clear();
-                if (Game.Type.IsGISubGroup())
-                {
-                    UpdateContainers();
-                }
-            }
-
-            var matches = exportableAssets.Where(x =>
+            var items = AssetEnumerator.Enumerate(assetsManager.assetsFileList, Game, SkipContainer, i).Items;
+            i += items.Count;
+            exportableAssets.AddRange(items.Where(x =>
             {
                 var isMatchRegex = nameFilters.IsNullOrEmpty() || nameFilters.Any(y => y.IsMatch(x.Text));
                 var isFilteredType = typeFilters.IsNullOrEmpty() || typeFilters.Contains(x.Type);
                 var isContainerMatch = containerFilters.IsNullOrEmpty() || containerFilters.Any(y => y.IsMatch(x.Container));
-                return isMatchRegex && isFilteredType && isContainerMatch;
-            }).ToArray();
-            exportableAssets.Clear();
-            exportableAssets.AddRange(matches);
+                return x.Exportable && isMatchRegex && isFilteredType && isContainerMatch;
+            }));
         }
 
-        public static void ProcessAssetData(Object asset, Dictionary<Object, AssetItem> objectAssetItemDic, List<(PPtr<Object>, string)> mihoyoBinDataNames, List<(PPtr<Object>, string)> containers, ref int i) 
-        {
-            var assetItem = new AssetItem(asset);
-            objectAssetItemDic.Add(asset, assetItem);
-            assetItem.UniqueID = "#" + i++;
-            var exportable = false;
-            switch (asset)
-            {
-                case GameObject m_GameObject:
-                    exportable = ClassIDType.GameObject.CanExport() && m_GameObject.HasModel();
-                    break;
-                case Texture2D m_Texture2D:
-                    if (!string.IsNullOrEmpty(m_Texture2D.m_StreamData?.path))
-                        assetItem.FullSize = asset.byteSize + m_Texture2D.m_StreamData.size;
-                    exportable = ClassIDType.Texture2D.CanExport();
-                    break;
-                case AudioClip m_AudioClip:
-                    if (!string.IsNullOrEmpty(m_AudioClip.m_Source))
-                        assetItem.FullSize = asset.byteSize + m_AudioClip.m_Size;
-                    exportable = ClassIDType.AudioClip.CanExport();
-                    break;
-                case VideoClip m_VideoClip:
-                    if (!string.IsNullOrEmpty(m_VideoClip.m_OriginalPath))
-                        assetItem.FullSize = asset.byteSize + m_VideoClip.m_ExternalResources.m_Size;
-                    exportable = ClassIDType.VideoClip.CanExport();
-                    break;
-                case MonoBehaviour m_MonoBehaviour:
-                    exportable = ClassIDType.MonoBehaviour.CanExport();
-                    break;
-                case AssetBundle m_AssetBundle:
-                    foreach (var m_Container in m_AssetBundle.m_Container)
-                    {
-                        var preloadIndex = m_Container.Value.preloadIndex;
-                        var preloadSize = m_Container.Value.preloadSize;
-                        var preloadEnd = preloadIndex + preloadSize;
-                        for (int k = preloadIndex; k < preloadEnd; k++)
-                        {
-                            containers.Add((m_AssetBundle.m_PreloadTable[k], m_Container.Key));
-                        }
-                    }
-
-                    exportable = ClassIDType.AssetBundle.CanExport();
-                    break;
-                case IndexObject m_IndexObject:
-                    foreach (var index in m_IndexObject.AssetMap)
-                    {
-                        mihoyoBinDataNames.Add((index.Value.Object, index.Key));
-                    }
-
-                    exportable = ClassIDType.IndexObject.CanExport();
-                    break;
-                case ResourceManager m_ResourceManager:
-                    foreach (var m_Container in m_ResourceManager.m_Container)
-                    {
-                        containers.Add((m_Container.Value, m_Container.Key));
-                    }
-
-                    exportable = ClassIDType.ResourceManager.CanExport();
-                    break;
-                case Mesh _ when ClassIDType.Mesh.CanExport():
-                case TextAsset _ when ClassIDType.TextAsset.CanExport():
-                case AnimationClip _ when ClassIDType.AnimationClip.CanExport():
-                case Font _ when ClassIDType.Font.CanExport():
-                case MovieTexture _ when ClassIDType.MovieTexture.CanExport():
-                case Sprite _ when ClassIDType.Sprite.CanExport():
-                case Material _ when ClassIDType.Material.CanExport():
-                case MiHoYoBinData _ when ClassIDType.MiHoYoBinData.CanExport():
-                case Shader _ when ClassIDType.Shader.CanExport():
-                case Animator _ when ClassIDType.Animator.CanExport():
-                    exportable = true;
-                    break;
-            }
-            if (assetItem.Text == "")
-            {
-                assetItem.Text = assetItem.TypeString + assetItem.UniqueID;
-            }
-
-            if (exportable)
-            {
-                exportableAssets.Add(assetItem);
-            }
-        }
-
-        public static void ExportAssets(string savePath, List<AssetItem> toExportAssets, AssetGroupOption assetGroupOption, ExportType exportType)
+        public static void ExportAssets(string savePath, List<AssetRecord> toExportAssets, AssetGroupOption assetGroupOption, ExportType exportType, bool mergeObjects = false)
         {
             int toExportCount = toExportAssets.Count;
             int exportedCount = 0;
+            //every GameObject goes into one model per file, its children come with it
+            var mergedObjects = mergeObjects && exportType == ExportType.Convert
+                ? toExportAssets.Where(x => x.Type == ClassIDType.GameObject).ToArray()
+                : null;
+            if (mergedObjects is { Length: > 0 })
+            {
+                if (Exporter.ExportGameObjectMerge(mergedObjects, GetExportPath(savePath, mergedObjects[0], assetGroupOption)))
+                {
+                    exportedCount += mergedObjects.Length;
+                }
+            }
             foreach (var asset in toExportAssets)
             {
-                string exportPath;
-                switch (assetGroupOption)
+                if (mergedObjects != null && asset.Type == ClassIDType.GameObject)
                 {
-                    case AssetGroupOption.ByType: //type name
-                        exportPath = Path.Combine(savePath, asset.TypeString);
-                        break;
-                    case AssetGroupOption.ByContainer: //container path
-                        if (!string.IsNullOrEmpty(asset.Container))
-                        {
-                            exportPath = Path.HasExtension(asset.Container) ? Path.Combine(savePath, Path.GetDirectoryName(asset.Container)) : Path.Combine(savePath, asset.Container);
-                        }
-                        else
-                        {
-                            exportPath = Path.Combine(savePath, asset.TypeString);
-                        }
-                        break;
-                    case AssetGroupOption.BySource: //source file
-                        if (string.IsNullOrEmpty(asset.SourceFile.originalPath))
-                        {
-                            exportPath = Path.Combine(savePath, asset.SourceFile.fileName + "_export");
-                        }
-                        else
-                        {
-                            exportPath = Path.Combine(savePath, Path.GetFileName(asset.SourceFile.originalPath) + "_export", asset.SourceFile.fileName);
-                        }
-                        break;
-                    default:
-                        exportPath = savePath;
-                        break;
+                    continue;
                 }
+
+                var exportPath = GetExportPath(savePath, asset, assetGroupOption);
                 exportPath += Path.DirectorySeparatorChar;
                 Logger.Info($"[{exportedCount}/{toExportCount}] Exporting {asset.TypeString}: {asset.Text}");
                 try
@@ -440,6 +275,36 @@ namespace AssetStudio.CLI
             }
 
             Logger.Info(statusText);
+        }
+
+        //The folder an asset is exported to, without the trailing separator
+        private static string GetExportPath(string savePath, AssetRecord asset, AssetGroupOption assetGroupOption)
+        {
+            switch (assetGroupOption)
+            {
+                case AssetGroupOption.ByType: //type name
+                    return Path.Combine(savePath, asset.TypeString);
+                case AssetGroupOption.ByContainer: //container path
+                    if (!string.IsNullOrEmpty(asset.Container))
+                    {
+                        return Path.HasExtension(asset.Container) ? Path.Combine(savePath, Path.GetDirectoryName(asset.Container)) : Path.Combine(savePath, asset.Container);
+                    }
+                    else
+                    {
+                        return Path.Combine(savePath, asset.TypeString);
+                    }
+                case AssetGroupOption.BySource: //source file
+                    if (string.IsNullOrEmpty(asset.SourceFile.originalPath))
+                    {
+                        return Path.Combine(savePath, asset.SourceFile.fileName + "_export");
+                    }
+                    else
+                    {
+                        return Path.Combine(savePath, Path.GetFileName(asset.SourceFile.originalPath) + "_export", asset.SourceFile.fileName);
+                    }
+                default:
+                    return savePath;
+            }
         }
 
         public static TypeTree MonoBehaviourToTypeTree(MonoBehaviour m_MonoBehaviour)
