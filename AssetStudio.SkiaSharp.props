@@ -1,0 +1,14 @@
+<Project>
+
+  <!-- Next to the x86 and x64 libraries, the SkiaSharp NuGet package carries ~100 MB symbol files, a macOS build and
+       an arm64 build. Only the two Windows libraries are copied, like the other native libraries. The dependency
+       manifest is left alone, so the runtime still finds libSkiaSharp.dll in runtimes\win-<arch>\native. -->
+  <Target Name="FilterSkiaSharpAssets" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_SkiaSharpDropped Include="@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)" Condition="'%(Filename)' == 'libSkiaSharp' and ('%(Extension)' != '.dll' or ('%(DestinationSubDirectory)' != 'runtimes\win-x86\native\' and '%(DestinationSubDirectory)' != 'runtimes\win-x64\native\'))" />
+      <NativeCopyLocalItems Remove="@(_SkiaSharpDropped)" />
+      <RuntimeTargetsCopyLocalItems Remove="@(_SkiaSharpDropped)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

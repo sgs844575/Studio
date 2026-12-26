@@ -14,7 +14,8 @@
     <PackageReference Include="Kyaru.Texture2DDecoder" Version="0.17.0" />
     <PackageReference Include="Kyaru.Texture2DDecoder.Windows" Version="0.1.0" />
     <PackageReference Include="Mono.Cecil" Version="0.11.5" />
-    <PackageReference Include="SixLabors.ImageSharp.Drawing" Version="1.0.0-beta15" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
     <PackageReference Include="Vortice.D3DCompiler" Version="3.9.0" />
   </ItemGroup>
 

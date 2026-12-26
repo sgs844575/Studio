@@ -1,6 +1,5 @@
-﻿using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+﻿using SkiaSharp;
+using System;
 using System.Buffers;
 using System.IO;
 
@@ -8,25 +7,30 @@ namespace AssetStudio
 {
     public static class Texture2DExtensions
     {
-        private static Configuration _configuration;
+        //The bitmap holds the decoded pixels as straight (not premultiplied) BGRA, the first row is the top one.
+        public static SKBitmap ConvertToImage(this Texture2D m_Texture2D, bool flip)
+        {
+            var width = m_Texture2D.m_Width;
+            var height = m_Texture2D.m_Height;
+            if (width <= 0 || height <= 0)
+            {
+                return null;
+            }
 
-        static Texture2DExtensions()
-        {
-            _configuration = Configuration.Default.Clone();
-            _configuration.PreferContiguousImageBuffers = true;
-        }
-        public static Image<Bgra32> ConvertToImage(this Texture2D m_Texture2D, bool flip)
-        {
             var converter = new Texture2DConverter(m_Texture2D);
-            var buff = ArrayPool<byte>.Shared.Rent(m_Texture2D.m_Width * m_Texture2D.m_Height * 4);
+            var buff = ArrayPool<byte>.Shared.Rent(width * height * 4);
             try
             {
                 if (converter.DecodeTexture2D(buff))
                 {
-                    var image = Image.LoadPixelData<Bgra32>(_configuration, buff, m_Texture2D.m_Width, m_Texture2D.m_Height);
-                    if (flip)
+                    var image = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+                    var source = buff.AsSpan(0, width * height * 4);
+                    var target = image.GetPixelSpan();
+                    var stride = width * 4;
+                    //the rows are copied one by one so that the vertical flip needs no second pass
+                    for (var y = 0; y < height; y++)
                     {
-                        image.Mutate(x => x.Flip(FlipMode.Vertical));
+                        source.Slice((flip ? height - 1 - y : y) * stride, stride).CopyTo(target.Slice(y * stride, stride));
                     }
                     return image;
                 }

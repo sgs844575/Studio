@@ -1,8 +1,4 @@
-﻿using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Drawing;
-using SixLabors.ImageSharp.Drawing.Processing;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+﻿using SkiaSharp;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,7 +9,7 @@ namespace AssetStudio
 {
     public static class SpriteHelper
     {
-        public static Image<Bgra32> GetImage(this Sprite m_Sprite)
+        public static SKBitmap GetImage(this Sprite m_Sprite)
         {
             if (m_Sprite.m_SpriteAtlas != null && m_Sprite.m_SpriteAtlas.TryGet(out var m_SpriteAtlas))
             {
@@ -32,88 +28,113 @@ namespace AssetStudio
             return null;
         }
 
-        private static Image<Bgra32> CutImage(Sprite m_Sprite, Texture2D m_Texture2D, Rectf textureRect, Vector2 textureRectOffset, float downscaleMultiplier, SpriteSettings settingsRaw)
+        private static SKBitmap CutImage(Sprite m_Sprite, Texture2D m_Texture2D, Rectf textureRect, Vector2 textureRectOffset, float downscaleMultiplier, SpriteSettings settingsRaw)
         {
-            var originalImage = m_Texture2D.ConvertToImage(false);
-            if (originalImage != null)
+            using var originalImage = m_Texture2D.ConvertToImage(false);
+            if (originalImage == null)
             {
-                using (originalImage)
+                return null;
+            }
+
+            using var scaled = downscaleMultiplier > 0f && downscaleMultiplier != 1f
+                ? originalImage.Resize((int)(m_Texture2D.m_Width / downscaleMultiplier), (int)(m_Texture2D.m_Height / downscaleMultiplier))
+                : null;
+            if (downscaleMultiplier > 0f && downscaleMultiplier != 1f && scaled == null)
+            {
+                return null;
+            }
+            var fullImage = scaled ?? originalImage;
+
+            var rectX = (int)Math.Floor(textureRect.x);
+            var rectY = (int)Math.Floor(textureRect.y);
+            var rectRight = (int)Math.Ceiling(textureRect.x + textureRect.width);
+            var rectBottom = (int)Math.Ceiling(textureRect.y + textureRect.height);
+            rectRight = Math.Min(rectRight, fullImage.Width);
+            rectBottom = Math.Min(rectBottom, fullImage.Height);
+            var spriteImage = fullImage.Crop(rectX, rectY, rectRight - rectX, rectBottom - rectY);
+            try
+            {
+                if (settingsRaw.packed == 1)
                 {
-                    if (downscaleMultiplier > 0f && downscaleMultiplier != 1f)
+                    //RotateAndFlip
+                    var rotated = settingsRaw.packingRotation switch
                     {
-                        var width = (int)(m_Texture2D.m_Width / downscaleMultiplier);
-                        var height = (int)(m_Texture2D.m_Height / downscaleMultiplier);
-                        originalImage.Mutate(x => x.Resize(width, height));
-                    }
-                    var rectX = (int)Math.Floor(textureRect.x);
-                    var rectY = (int)Math.Floor(textureRect.y);
-                    var rectRight = (int)Math.Ceiling(textureRect.x + textureRect.width);
-                    var rectBottom = (int)Math.Ceiling(textureRect.y + textureRect.height);
-                    rectRight = Math.Min(rectRight, originalImage.Width);
-                    rectBottom = Math.Min(rectBottom, originalImage.Height);
-                    var rect = new Rectangle(rectX, rectY, rectRight - rectX, rectBottom - rectY);
-                    var spriteImage = originalImage.Clone(x => x.Crop(rect));
-                    if (settingsRaw.packed == 1)
+                        SpritePackingRotation.FlipHorizontal => spriteImage.FlipHorizontal(),
+                        SpritePackingRotation.FlipVertical => spriteImage.FlipVertical(),
+                        SpritePackingRotation.Rotate180 => spriteImage.Rotate180(),
+                        SpritePackingRotation.Rotate90 => spriteImage.Rotate270(),
+                        _ => null
+                    };
+                    if (rotated != null)
                     {
-                        //RotateAndFlip
-                        switch (settingsRaw.packingRotation)
-                        {
-                            case SpritePackingRotation.FlipHorizontal:
-                                spriteImage.Mutate(x => x.Flip(FlipMode.Horizontal));
-                                break;
-                            case SpritePackingRotation.FlipVertical:
-                                spriteImage.Mutate(x => x.Flip(FlipMode.Vertical));
-                                break;
-                            case SpritePackingRotation.Rotate180:
-                                spriteImage.Mutate(x => x.Rotate(180));
-                                break;
-                            case SpritePackingRotation.Rotate90:
-                                spriteImage.Mutate(x => x.Rotate(270));
-                                break;
-                        }
+                        spriteImage.Dispose();
+                        spriteImage = rotated;
                     }
+                }
 
-                    //Tight
-                    if (settingsRaw.packingMode == SpritePackingMode.Tight)
+                //Tight
+                if (settingsRaw.packingMode == SpritePackingMode.Tight)
+                {
+                    try
                     {
-                        try
-                        {
-                            var triangles = GetTriangles(m_Sprite.m_RD);
-                            var polygons = triangles.Select(x => new Polygon(new LinearLineSegment(x.Select(y => new PointF(y.X, y.Y)).ToArray()))).ToArray();
-                            IPathCollection path = new PathCollection(polygons);
-                            var matrix = Matrix3x2.CreateScale(m_Sprite.m_PixelsToUnits);
-                            matrix *= Matrix3x2.CreateTranslation(m_Sprite.m_Rect.width * m_Sprite.m_Pivot.X - textureRectOffset.X, m_Sprite.m_Rect.height * m_Sprite.m_Pivot.Y - textureRectOffset.Y);
-                            path = path.Transform(matrix);
-                            var options = new DrawingOptions
-                            {
-                                GraphicsOptions = new GraphicsOptions
-                                {
-                                    Antialias = false,
-                                    AlphaCompositionMode = PixelAlphaCompositionMode.DestOut
-                                }
-                            };
-                            using (var mask = new Image<Bgra32>(rect.Width, rect.Height, SixLabors.ImageSharp.Color.Black))
-                            {
-                                mask.Mutate(x => x.Fill(options, SixLabors.ImageSharp.Color.Red, path));
-                                var bursh = new ImageBrush(mask);
-                                spriteImage.Mutate(x => x.Fill(options, bursh));
-                                spriteImage.Mutate(x => x.Flip(FlipMode.Vertical));
-                                return spriteImage;
-                            }
-                        }
-                        catch
-                        {
-                            // ignored
-                        }
+                        var triangles = GetTriangles(m_Sprite.m_RD);
+                        var matrix = Matrix3x2.CreateScale(m_Sprite.m_PixelsToUnits);
+                        matrix *= Matrix3x2.CreateTranslation(m_Sprite.m_Rect.width * m_Sprite.m_Pivot.X - textureRectOffset.X, m_Sprite.m_Rect.height * m_Sprite.m_Pivot.Y - textureRectOffset.Y);
+                        using var masked = ApplyMeshMask(spriteImage, triangles, matrix);
+                        return masked.FlipVertical();
                     }
+                    catch
+                    {
+                        // ignored
+                    }
+                }
 
-                    //Rectangle
-                    spriteImage.Mutate(x => x.Flip(FlipMode.Vertical));
-                    return spriteImage;
+                //Rectangle
+                return spriteImage.FlipVertical();
+            }
+            finally
+            {
+                spriteImage.Dispose();
+            }
+        }
+
+        //Clears every pixel outside the sprite mesh (tight packing) without antialiasing. Pixels that are fully
+        //transparent lose their colour as well, like the polygon fill of SixLabors.ImageSharp.Drawing did.
+        private static SKBitmap ApplyMeshMask(SKBitmap image, Vector2[][] triangles, Matrix3x2 matrix)
+        {
+            var builder = new SKPathBuilder();
+            foreach (var triangle in triangles)
+            {
+                if (triangle.Length < 3)
+                {
+                    continue;
+                }
+
+                var points = new SKPoint[triangle.Length];
+                for (int i = 0; i < triangle.Length; i++)
+                {
+                    points[i] = new SKPoint(triangle[i].X, triangle[i].Y);
+                }
+                builder.AddPoly(points, true);
+            }
+            using var path = builder.Detach();
+            path.Transform(new SKMatrix(matrix.M11, matrix.M21, matrix.M31, matrix.M12, matrix.M22, matrix.M32, 0, 0, 1));
+
+            var masked = image.Copy(image.Width, image.Height, (canvas, source, paint) =>
+            {
+                canvas.ClipPath(path, SKClipOperation.Intersect, false);
+                canvas.DrawBitmap(source, 0, 0, ImageExtensions.Nearest, paint);
+            });
+            var pixels = masked.GetPixelSpan();
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                if (pixels[i + 3] == 0)
+                {
+                    pixels[i] = pixels[i + 1] = pixels[i + 2] = 0;
                 }
             }
 
-            return null;
+            return masked;
         }
 
         private static Vector2[][] GetTriangles(SpriteRenderData m_RD)

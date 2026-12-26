@@ -83,4 +83,6 @@
     <Copy SourceFiles="$(TargetDir)x64\AssetStudio.FBXNative.dll" DestinationFolder="$(PublishDir)x64" ContinueOnError="true" />
   </Target>
 
+  <Import Project="AssetStudio.SkiaSharp.props" />
+
 </Project>
