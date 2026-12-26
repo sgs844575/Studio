@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Xml;
+using MessagePack;
 using static AssetStudio.GUI.Exporter;
 
 namespace AssetStudio.GUI
@@ -338,7 +339,7 @@ namespace AssetStudio.GUI
             {
                 if (assetsManager.tokenSource.IsCancellationRequested)
                 {
-                    Logger.Info("Processing asset namnes has been cancelled !!");
+                        Logger.Info("Processing asset names has been cancelled !!");
                     return (string.Empty, Array.Empty<TreeNode>().ToList());
                 }
                 if (pptr.TryGet<MiHoYoBinData>(out var obj))
@@ -633,35 +634,68 @@ namespace AssetStudio.GUI
 
                 Progress.Reset();
 
-                switch (exportListType)
+                var name = Path.Combine(savePath, "assets");
+                var entries = toExportAssets.Select(x => new AssetEntry
                 {
-                    case ExportListType.XML:
-                        var filename = Path.Combine(savePath, "assets.xml");
-                        var settings = new XmlWriterSettings() { Indent = true };
-                        using (XmlWriter writer = XmlWriter.Create(filename, settings))
-                        {
-                            writer.WriteStartDocument();
-                            writer.WriteStartElement("Assets");
-                            writer.WriteAttributeString("filename", filename);
-                            writer.WriteAttributeString("createdAt", DateTime.UtcNow.ToString("s"));
-                            foreach (var asset in toExportAssets)
-                            {
-                                writer.WriteStartElement("Asset");
-                                writer.WriteElementString("Name", asset.Name);
-                                writer.WriteElementString("Container", asset.Container);
-                                writer.WriteStartElement("Type");
-                                writer.WriteAttributeString("id", ((int)asset.Type).ToString());
-                                writer.WriteValue(asset.TypeString);
-                                writer.WriteEndElement();
-                                writer.WriteElementString("PathID", asset.m_PathID.ToString());
-                                writer.WriteElementString("Source", asset.SourceFile.fullName);
-                                writer.WriteElementString("Size", asset.FullSize.ToString());
-                                writer.WriteEndElement();
-                            }
-                            writer.WriteEndElement();
-                            writer.WriteEndDocument();
-                        }
-                        break;
+                    Name = x.Text,
+                    Container = x.Container,
+                    Source = x.SourceFile.fullName,
+                    PathID = x.m_PathID,
+                    Type = x.Type
+                }).ToList();
+
+                //XML is always written so the list stays readable, the other formats follow the AssetMap Type option
+                var filename = name + ".xml";
+                var settings = new XmlWriterSettings() { Indent = true };
+                using (XmlWriter writer = XmlWriter.Create(filename, settings))
+                {
+                    writer.WriteStartDocument();
+                    writer.WriteStartElement("Assets");
+                    writer.WriteAttributeString("filename", filename);
+                    writer.WriteAttributeString("createdAt", DateTime.UtcNow.ToString("s"));
+                    foreach (var asset in toExportAssets)
+                    {
+                        writer.WriteStartElement("Asset");
+                        writer.WriteElementString("Name", asset.Text);
+                        writer.WriteElementString("Container", asset.Container);
+                        writer.WriteStartElement("Type");
+                        writer.WriteAttributeString("id", ((int)asset.Type).ToString());
+                        writer.WriteValue(asset.TypeString);
+                        writer.WriteEndElement();
+                        writer.WriteElementString("PathID", asset.m_PathID.ToString());
+                        writer.WriteElementString("Source", asset.SourceFile.fullName);
+                        writer.WriteElementString("Size", asset.FullSize.ToString());
+                        writer.WriteEndElement();
+                    }
+                    writer.WriteEndElement();
+                    writer.WriteEndDocument();
+                }
+
+                if (exportListType.HasFlag(ExportListType.JSON))
+                {
+                    using StreamWriter file = File.CreateText(name + ".json");
+                    var serializer = new JsonSerializer() { Formatting = Newtonsoft.Json.Formatting.Indented };
+                    serializer.Converters.Add(new StringEnumConverter());
+                    serializer.Serialize(file, toExportAssets.Select(x => new
+                    {
+                        Name = x.Text,
+                        x.Container,
+                        Type = x.Type,
+                        PathID = x.m_PathID,
+                        Source = x.SourceFile.fullName,
+                        Size = x.FullSize
+                    }));
+                }
+
+                if (exportListType.HasFlag(ExportListType.MessagePack))
+                {
+                    using var file = File.Create(name + ".map");
+                    var assetMap = new AssetMap
+                    {
+                        GameType = Studio.Game.Type,
+                        AssetEntries = entries
+                    };
+                    MessagePackSerializer.Serialize(file, assetMap, MessagePackSerializerOptions.Standard.WithCompression(MessagePackCompression.Lz4BlockArray));
                 }
 
                 var statusText = $"Finished exporting asset list with {toExportAssets.Count()} items.";

@@ -1854,20 +1854,13 @@ namespace AssetStudio.GUI
             }
             if (Properties.Settings.Default.modelsOnly)
             {
-                var models = visibleAssets.FindAll(x => x.Type == ClassIDType.Animator || x.Type == ClassIDType.GameObject);
-                foreach (var model in models)
+                //visibleAssets can be exportableAssets itself, so a new list is built instead of removing from it
+                visibleAssets = visibleAssets.FindAll(x => x.Asset switch
                 {
-                    var hasModel = model.Asset switch
-                    {
-                        GameObject m_GameObject => m_GameObject.HasModel(),
-                        Animator m_Animator => m_Animator.m_GameObject.TryGet(out var gameObject) && gameObject.HasModel(),
-                        _ => throw new NotImplementedException()
-                    };
-                    if (!hasModel)
-                    {
-                        visibleAssets.Remove(model);
-                    }
-                }
+                    GameObject m_GameObject => m_GameObject.HasModel(),
+                    Animator m_Animator => m_Animator.m_GameObject.TryGet(out var gameObject) && gameObject.HasModel(),
+                    _ => true
+                });
             }
             if (!string.IsNullOrEmpty(listSearch.Text))
             {
@@ -1924,8 +1917,6 @@ namespace AssetStudio.GUI
 
         private void ExportAssetsList(ExportFilter type)
         {
-            // XXX: Only exporting as XML for now, but would JSON(/CSV/other) be useful too?
-
             if (exportableAssets.Count > 0)
             {
                 var saveFolderDialog = new OpenFolderDialog();
@@ -1947,7 +1938,7 @@ namespace AssetStudio.GUI
                             toExportAssets = visibleAssets;
                             break;
                     }
-                    Studio.ExportAssetsList(saveFolderDialog.Folder, toExportAssets, ExportListType.XML);
+                    Studio.ExportAssetsList(saveFolderDialog.Folder, toExportAssets, (ExportListType)Properties.Settings.Default.assetMapType);
                 }
             }
             else
@@ -1962,9 +1953,16 @@ namespace AssetStudio.GUI
         }
         private async void toolStripMenuItem19_DropDownOpening(object sender, EventArgs e)
         {
-            if (specifyAIVersion.Enabled && await AIVersionManager.FetchVersions())
+            try
             {
-                UpdateVersionList();
+                if (specifyAIVersion.Enabled && await AIVersionManager.FetchVersions())
+                {
+                    UpdateVersionList();
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Could not load AI versions !!", ex);
             }
         }
 

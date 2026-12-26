@@ -33,7 +33,7 @@ namespace AssetStudio.GUI
         {
             loadAssetMap.Enabled = false;
 
-            var openFileDialog = new OpenFileDialog() { Multiselect = false, Filter = "MessagePack AssetMap File|*.map" };
+            var openFileDialog = new OpenFileDialog() { Multiselect = false, Filter = "AssetMap File|*.map;*.xml;*.json|MessagePack AssetMap File|*.map|XML AssetMap File|*.xml|JSON AssetMap File|*.json" };
             if (openFileDialog.ShowDialog(this) == DialogResult.OK)
             {
                 var path = openFileDialog.FileName;
@@ -212,7 +212,7 @@ namespace AssetStudio.GUI
                         containers.Add((m_Container.Value, m_Container.Key));
                     }
 
-                    exportable = ClassIDType.GameObject.CanExport();
+                    exportable = ClassIDType.ResourceManager.CanExport();
                     break;
                 case Mesh _ when ClassIDType.Mesh.CanExport():
                 case TextAsset _ when ClassIDType.TextAsset.CanExport():
