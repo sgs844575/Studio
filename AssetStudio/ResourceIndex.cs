@@ -84,5 +84,21 @@ namespace AssetStudio
 
             return string.Empty;
         }
+
+        //The GI games keep the hash of a container where the other games have its path. The name of
+        //the bundle file is its id in the asset index, which gives the path back.
+        public static bool TryGetContainer(string hash, string source, out string path)
+        {
+            path = string.Empty;
+            if (int.TryParse(hash, out var value))
+            {
+                var name = Path.GetFileNameWithoutExtension(source);
+                if (uint.TryParse(name, out var id))
+                {
+                    path = GetContainer(id, unchecked((uint)value));
+                }
+            }
+            return !string.IsNullOrEmpty(path);
+        }
     }
 }

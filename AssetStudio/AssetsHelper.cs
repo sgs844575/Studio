@@ -683,21 +683,12 @@ namespace AssetStudio
                 Logger.Info("Updating Containers...");
                 foreach (var asset in assets)
                 {
-                    if (int.TryParse(asset.Container, out var value))
+                    if (ResourceIndex.TryGetContainer(asset.Container, asset.Source, out var path))
                     {
-                        var last = unchecked((uint)value);
-                        var name = Path.GetFileNameWithoutExtension(asset.Source);
-                        if (uint.TryParse(name, out var id))
+                        asset.Container = path;
+                        if (asset.Type == ClassIDType.MiHoYoBinData)
                         {
-                            var path = ResourceIndex.GetContainer(id, last);
-                            if (!string.IsNullOrEmpty(path))
-                            {
-                                asset.Container = path;
-                                if (asset.Type == ClassIDType.MiHoYoBinData)
-                                {
-                                    asset.Name = Path.GetFileNameWithoutExtension(path);
-                                }
-                            }
+                            asset.Name = Path.GetFileNameWithoutExtension(path);
                         }
                     }
                 }
