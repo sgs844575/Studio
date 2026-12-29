@@ -19,7 +19,10 @@ namespace AssetStudio.GUI
                     return false;
                 var image = m_Texture2D.ConvertToImage(true);
                 if (image == null)
+                {
+                    Logger.Info($"Texture2D {item.Text} has no image to export ({m_Texture2D.m_Width}x{m_Texture2D.m_Height}, {m_Texture2D.m_TextureFormat}), skipping...");
                     return false;
+                }
                 using (image)
                 {
                     using (var file = File.OpenWrite(exportFullPath))
@@ -286,6 +289,7 @@ namespace AssetStudio.GUI
                     return true;
                 }
             }
+            Logger.Info($"Sprite {item.Text} has no image to export, skipping...");
             return false;
         }
 
