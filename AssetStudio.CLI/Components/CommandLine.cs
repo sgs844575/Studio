@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.CommandLine;
 using System.CommandLine.Binding;
 using System.CommandLine.Parsing;
@@ -40,6 +41,15 @@ namespace AssetStudio.CLI
                 optionsBinder.Input,
                 optionsBinder.Output
             };
+
+            //The MCP server is a subcommand, so it runs in this exe and shares the settings and the exporters
+            var mcpCommand = new Command("mcp", "Serve the assets as tools over the Model Context Protocol (stdio) instead of exporting.");
+            mcpCommand.SetHandler(context =>
+            {
+                context.ExitCode = Mcp.McpServer.Run();
+                return Task.CompletedTask;
+            });
+            rootCommand.AddCommand(mcpCommand);
 
             rootCommand.SetHandler(Program.Run, optionsBinder);
 

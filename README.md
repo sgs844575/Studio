@@ -15,7 +15,7 @@ CLI Version:
 Description:
 
 Usage:
-  AssetStudio.CLI <input_path> <output_path> [options]
+  AssetStudio.CLI <input_path> <output_path> [command] [options]
 
 Arguments:
   <input_path>   Input file/folder.
@@ -41,9 +41,13 @@ Options:
   --dummy_dlls <dummy_dlls>                           Specify DummyDll path.
   --version                                           Show version information
   -?, -h, --help                                      Show help and usage information
+
+Commands:
+  mcp  Serve the assets as tools over the Model Context Protocol (stdio) instead of exporting.
 ```
 Notes:
 - `--game` takes a preset name; run once with an invalid name to print every supported one.
+- `AssetStudio.CLI mcp` runs the same exe as a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio, for AI agents: `list_games`, `load_assets`, `list_assets`, `read_asset` (textures and sprites come back as PNG), `export_assets` and `unload`, one session at a time. Only stdout carries the protocol. The environment variables `STUDIO_MCP_NO_EXPORT=1` (drops `export_assets`), `STUDIO_MCP_OUT_DIR` (base folder of relative `output_dir` paths) and `STUDIO_MCP_LOG` (diagnostics file) configure it.
 - `--names` / `--containers` take one or more regexes, or a single path to a text file with one regex per line.
 - `--map_op` values:
 
