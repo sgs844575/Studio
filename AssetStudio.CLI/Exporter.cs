@@ -1,6 +1,7 @@
 ﻿using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -93,18 +94,23 @@ namespace AssetStudio.CLI
             return true;
         }
 
-        public static bool ExportMonoBehaviour(AssetRecord item, string exportPath)
+        //The typed data of a MonoBehaviour: read through its TypeTree, or through one built from the DummyDlls when the file has none
+        public static OrderedDictionary GetType(MonoBehaviour m_MonoBehaviour)
         {
-            if (!TryExportFile(exportPath, item, ".json", out var exportFullPath))
-                return false;
-            var m_MonoBehaviour = (MonoBehaviour)item.Asset;
             var type = m_MonoBehaviour.ToType();
             if (type == null)
             {
                 var m_Type = Studio.MonoBehaviourToTypeTree(m_MonoBehaviour);
                 type = m_MonoBehaviour.ToType(m_Type);
             }
-            var str = JsonConvert.SerializeObject(type, Formatting.Indented);
+            return type;
+        }
+
+        public static bool ExportMonoBehaviour(AssetRecord item, string exportPath)
+        {
+            if (!TryExportFile(exportPath, item, ".json", out var exportFullPath))
+                return false;
+            var str = JsonConvert.SerializeObject(GetType((MonoBehaviour)item.Asset), Formatting.Indented);
             File.WriteAllText(exportFullPath, str);
             return true;
         }
@@ -521,16 +527,23 @@ namespace AssetStudio.CLI
             ModelExporter.ExportFbx(exportPath, convert, exportOptions);
         }
 
-        public static bool ExportDumpFile(AssetRecord item, string exportPath)
+        //The TypeTree dump of an object, a MonoBehaviour without one is dumped through a tree built from the DummyDlls
+        public static string GetDump(Object asset)
         {
-            if (!TryExportFile(exportPath, item, ".txt", out var exportFullPath))
-                return false;
-            var str = item.Asset.Dump();
-            if (str == null && item.Asset is MonoBehaviour m_MonoBehaviour)
+            var str = asset.Dump();
+            if (str == null && asset is MonoBehaviour m_MonoBehaviour)
             {
                 var m_Type = Studio.MonoBehaviourToTypeTree(m_MonoBehaviour);
                 str = m_MonoBehaviour.Dump(m_Type);
             }
+            return str;
+        }
+
+        public static bool ExportDumpFile(AssetRecord item, string exportPath)
+        {
+            if (!TryExportFile(exportPath, item, ".txt", out var exportFullPath))
+                return false;
+            var str = GetDump(item.Asset);
             if (str != null)
             {
                 File.WriteAllText(exportFullPath, str);
@@ -578,14 +591,19 @@ namespace AssetStudio.CLI
             }
         }
 
+        public static string SerializeJSON(object obj)
+        {
+            var settings = new JsonSerializerSettings();
+            settings.Converters.Add(new StringEnumConverter());
+            return JsonConvert.SerializeObject(obj, Formatting.Indented, settings);
+        }
+
         public static bool ExportJSONFile(AssetRecord item, string exportPath)
         {
             if (!TryExportFile(exportPath, item, ".json", out var exportFullPath))
                 return false;
 
-            var settings = new JsonSerializerSettings();
-            settings.Converters.Add(new StringEnumConverter());
-            var str = JsonConvert.SerializeObject(item.Asset, Formatting.Indented, settings);
+            var str = SerializeJSON(item.Asset);
             File.WriteAllText(exportFullPath, str);
             return true;
         }

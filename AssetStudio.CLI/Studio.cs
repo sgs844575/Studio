@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using AssetStudio.CLI.Properties;
 using static AssetStudio.CLI.Exporter;
 
 namespace AssetStudio.CLI
@@ -25,6 +26,87 @@ namespace AssetStudio.CLI
         public static AssetsManager assetsManager = new AssetsManager() { ResolveDependencies = false };
         public static AssemblyLoader assemblyLoader = new AssemblyLoader();
         public static List<AssetRecord> exportableAssets = new List<AssetRecord>();
+
+        //A --types entry: a ClassIDType name, optionally followed by :Parse, :Export or :Both
+        public static bool TryParseTypeSwitch(string text, out ClassIDType type, out TypeFlag flag)
+        {
+            type = ClassIDType.UnknownType;
+            flag = TypeFlag.Both;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+
+            text = text.Trim();
+            if (text.Contains(':'))
+            {
+                var param = text.Split(':');
+                if (param.Length < 2 || !Enum.TryParse(param[1], true, out flag))
+                {
+                    return false;
+                }
+
+                text = param[0];
+            }
+
+            return Enum.TryParse(text, true, out type);
+        }
+
+        //The --types option: the parse and export switches of the listed types, the other types keep theirs.
+        //GameObject and Animator bring the types their export needs along. Returns the listed types as a filter.
+        public static ClassIDType[] ApplyTypeFilter(string[] typeFilter)
+        {
+            if (typeFilter.IsNullOrEmpty())
+            {
+                return Array.Empty<ClassIDType>();
+            }
+
+            var exportTexture2D = false;
+            var exportMaterial = false;
+            var classTypeFilterList = new List<ClassIDType>();
+            for (int i = 0; i < typeFilter.Length; i++)
+            {
+                if (!TryParseTypeSwitch(typeFilter[i], out var type, out var flag))
+                {
+                    Logger.Error($"{typeFilter[i]} has invalid format, skipping...");
+                    continue;
+                }
+
+                if (type == ClassIDType.Texture2D)
+                {
+                    exportTexture2D = flag.HasFlag(TypeFlag.Export);
+                }
+                else if (type == ClassIDType.Material)
+                {
+                    exportMaterial = flag.HasFlag(TypeFlag.Export);
+                }
+
+                TypeFlags.SetType(type, flag.HasFlag(TypeFlag.Parse), flag.HasFlag(TypeFlag.Export));
+
+                classTypeFilterList.Add(type);
+            }
+
+            var classTypeFilter = classTypeFilterList.ToArray();
+
+            if (ClassIDType.GameObject.CanExport() || ClassIDType.Animator.CanExport())
+            {
+                TypeFlags.SetType(ClassIDType.Texture2D, true, exportTexture2D);
+                if (Settings.Default.exportMaterials)
+                {
+                    TypeFlags.SetType(ClassIDType.Material, true, exportMaterial);
+                }
+                if (ClassIDType.GameObject.CanExport())
+                {
+                    TypeFlags.SetType(ClassIDType.Animator, true, false);
+                }
+                else if (ClassIDType.Animator.CanExport())
+                {
+                    TypeFlags.SetType(ClassIDType.GameObject, true, false);
+                }
+            }
+
+            return classTypeFilter;
+        }
 
         public static int ExtractFolder(string path, string savePath)
         {

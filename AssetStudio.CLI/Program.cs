@@ -48,70 +48,7 @@ namespace AssetStudio.CLI
 
                 TypeFlags.SetTypes(JsonConvert.DeserializeObject<Dictionary<ClassIDType, (bool, bool)>>(Settings.Default.types));
 
-                var classTypeFilter = Array.Empty<ClassIDType>();
-                if (!o.TypeFilter.IsNullOrEmpty())
-                {
-                    var exportTexture2D = false;
-                    var exportMaterial = false;
-                    var classTypeFilterList = new List<ClassIDType>();
-                    for (int i = 0; i < o.TypeFilter.Length; i++)
-                    {
-                        var typeStr = o.TypeFilter[i];
-                        var type = ClassIDType.UnknownType;
-                        var flag = TypeFlag.Both;
-                    
-                        try
-                        {
-                            if (typeStr.Contains(':'))
-                            {
-                                var param = typeStr.Split(':');
-                    
-                                flag = (TypeFlag)Enum.Parse(typeof(TypeFlag), param[1], true);
-                    
-                                typeStr = param[0];
-                            }
-                    
-                            type = (ClassIDType)Enum.Parse(typeof(ClassIDType), typeStr, true);
-
-                            if (type == ClassIDType.Texture2D)
-                            {
-                                exportTexture2D = flag.HasFlag(TypeFlag.Export);
-                            }
-                            else if (type == ClassIDType.Material)
-                            {
-                                exportMaterial = flag.HasFlag(TypeFlag.Export);
-                            }
-                    
-                            TypeFlags.SetType(type, flag.HasFlag(TypeFlag.Parse), flag.HasFlag(TypeFlag.Export));
-                    
-                            classTypeFilterList.Add(type);
-                        }
-                        catch(Exception e)
-                        {
-                            Logger.Error($"{typeStr} has invalid format, skipping...");
-                            continue;
-                        }
-                    }
-
-                    classTypeFilter = classTypeFilterList.ToArray();
-
-                    if (ClassIDType.GameObject.CanExport() || ClassIDType.Animator.CanExport())
-                    {
-                        TypeFlags.SetType(ClassIDType.Texture2D, true, exportTexture2D);
-                        if (Settings.Default.exportMaterials)
-                        {
-                            TypeFlags.SetType(ClassIDType.Material, true, exportMaterial);
-                        }
-                        if (ClassIDType.GameObject.CanExport())
-                        {
-                            TypeFlags.SetType(ClassIDType.Animator, true, false);
-                        }
-                        else if(ClassIDType.Animator.CanExport())
-                        {
-                            TypeFlags.SetType(ClassIDType.GameObject, true, false);
-                        }
-                    }
-                }
+                var classTypeFilter = Studio.ApplyTypeFilter(o.TypeFilter);
 
                 if (o.GroupAssetsType == AssetGroupOption.ByContainer)
                 {
