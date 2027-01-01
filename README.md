@@ -5,6 +5,11 @@
 Check out the [original AssetStudio project](https://github.com/Perfare/AssetStudio) for more information.
 
 Note: Requires Internet connection to fetch asset_index jsons.
+
+Game compatibility:
+- This fork supports 39 game presets. Use `Normal` for standard Unity files, or select the preset that matches the game when loading its files.
+- Preset-specific file preprocessing and bundle container handling run as ordered `GameStage` pipelines in `AssetStudio/Pipeline/`, registered in `GameManager`. Unity class field differences remain in the corresponding `Classes/*.cs` readers.
+- The legacy `ImportHelper.Decrypt*` / `Parse*` helpers and `GameTypes` predicates remain available as compatibility entry points for existing core-library consumers.
 _____________________________________________________________________________________________________________________________
 How to use:
 
