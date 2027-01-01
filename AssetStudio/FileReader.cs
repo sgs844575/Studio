@@ -1,7 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
-using static AssetStudio.ImportHelper;
+using AssetStudio.Pipeline;
 
 namespace AssetStudio
 {
@@ -166,88 +166,15 @@ namespace AssetStudio
             if (reader.FileType == FileType.ResourceFile || !game.Type.IsNormal())
             {
                 Logger.Verbose("File is encrypted !!");
-                switch (game.Type)
+                foreach (var stage in game.Stages)
                 {
-                    case GameType.GI_Pack:
-                        reader = DecryptPack(reader, game);
-                        break;
-                    case GameType.GI_CB1:
-                        reader = DecryptMark(reader);
-                        break;
-                    case GameType.EnsembleStars:
-                        reader = DecryptEnsembleStar(reader);
-                        break;
-                    case GameType.OPFP:
-                    case GameType.FakeHeader:
-                    case GameType.ShiningNikki:
-                        reader = ParseFakeHeader(reader);
-                        break;
-                    case GameType.FantasyOfWind:
-                        reader = DecryptFantasyOfWind(reader);
-                        break;
-                    case GameType.HelixWaltz2:
-                        reader = ParseHelixWaltz2(reader);
-                        break;
-                    case GameType.AnchorPanic:
-                        reader = DecryptAnchorPanic(reader);
-                        break;
-                    case GameType.DreamscapeAlbireo:
-                        reader = DecryptDreamscapeAlbireo(reader);
-                        break;
-                    case GameType.ImaginaryFest:
-                        reader = DecryptImaginaryFest(reader);
-                        break;
-                    case GameType.AliceGearAegis:
-                        reader = DecryptAliceGearAegis(reader);
-                        break;
-                    case GameType.ProjectSekai:
-                        reader = DecryptProjectSekai(reader);
-                        break;
-                    case GameType.CodenameJump:
-                        reader = DecryptCodenameJump(reader);
-                        break;
-                    case GameType.GirlsFrontline:
-                        reader = DecryptGirlsFrontline(reader);
-                        break; 
-                    case GameType.Reverse1999:
-                        reader = DecryptReverse1999(reader);
-                        break;
-                    case GameType.JJKPhantomParade:
-                        reader = DecryptJJKPhantomParade(reader);
-                        break;
-                    case GameType.MuvLuvDimensions:
-                        reader = DecryptMuvLuvDimensions(reader);
-                        break;
-                    case GameType.PartyAnimals:
-                        reader = DecryptPartyAnimals(reader);
-                        break;
-                    case GameType.LoveAndDeepspace:
-                        reader = DecryptLoveAndDeepspace(reader);
-                        break;
-                    case GameType.SchoolGirlStrikers:
-                        reader = DecryptSchoolGirlStrikers(reader);
-                        break;
+                    reader = stage.Preprocess(reader, game);
                 }
             }
-            if (reader.FileType == FileType.BundleFile && game.Type.IsBlockFile() || reader.FileType == FileType.ENCRFile || reader.FileType == FileType.BlbFile)
+            //these are only found inside block files, whatever the preset is
+            if (reader.FileType == FileType.ENCRFile || reader.FileType == FileType.BlbFile)
             {
-                Logger.Verbose("File might have multiple bundles !!");
-                try
-                {
-                    var signature = reader.ReadStringToNull();
-                    reader.ReadInt32();
-                    reader.ReadStringToNull();
-                    reader.ReadStringToNull();
-                    var size = reader.ReadInt64();
-                    if (size != reader.BaseStream.Length)
-                    {
-                        Logger.Verbose($"Found signature {signature}, expected bundle size is 0x{size:X8}, found 0x{reader.BaseStream.Length} instead !!");
-                        Logger.Verbose("Loading as block file !!");
-                        reader.FileType = FileType.BlockFile;
-                    }
-                }
-                catch (Exception) { }
-                reader.Position = 0;
+                reader = DetectBlockFile.Detect(reader);
             }
 
             Logger.Verbose("No preprocessing is needed");

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Collections.Generic;
+using AssetStudio.Pipeline;
 using static AssetStudio.Crypto;
 
 namespace AssetStudio
@@ -10,46 +11,47 @@ namespace AssetStudio
         private static Dictionary<int, Game> Games = new Dictionary<int, Game>();
         static GameManager()
         {
+            //Keep these explicit stages in sync with GameStageDefaults, which restores them for the legacy public constructors
             int index = 0;
             Games.Add(index++, new(GameType.Normal));
-            Games.Add(index++, new(GameType.UnityCN));
+            Games.Add(index++, new Game(GameType.UnityCN, [new UnityCnStage()]));
             Games.Add(index++, new Mhy(GameType.GI, GIMhyShiftRow, GIMhyKey, GIMhyMul, GIExpansionKey, GISBox, GIInitVector, GIInitSeed));
-            Games.Add(index++, new Mr0k(GameType.GI_Pack, PackExpansionKey, blockKey: PackBlockKey));
-            Games.Add(index++, new Mr0k(GameType.GI_CB1));
+            Games.Add(index++, new Mr0k(GameType.GI_Pack, stages: [new PackDecryption(), new DetectBlockFile()], expansionKey: PackExpansionKey, blockKey: PackBlockKey));
+            Games.Add(index++, new Mr0k(GameType.GI_CB1, stages: [new MarkDecryption()]));
             Games.Add(index++, new Blk(GameType.GI_CB2, GI_CBXExpansionKey, initVector: GI_CBXInitVector, initSeed: GI_CBXInitSeed));
             Games.Add(index++, new Blk(GameType.GI_CB3, GI_CBXExpansionKey, initVector: GI_CBXInitVector, initSeed: GI_CBXInitSeed));
             Games.Add(index++, new Mhy(GameType.GI_CB3Pre, GI_CBXMhyShiftRow, GI_CBXMhyKey, GI_CBXMhyMul, GI_CBXExpansionKey, GI_CBXSBox, GI_CBXInitVector, GI_CBXInitSeed));
-            Games.Add(index++, new Mr0k(GameType.BH3, BH3ExpansionKey, BH3SBox, BH3InitVector, BH3BlockKey));
-            Games.Add(index++, new Mr0k(GameType.BH3Pre, PackExpansionKey, blockKey: PackBlockKey));
-            Games.Add(index++, new Mr0k(GameType.BH3PrePre, PackExpansionKey, blockKey: PackBlockKey));
-            Games.Add(index++, new Mr0k(GameType.SR_CB2, Mr0kExpansionKey, initVector: Mr0kInitVector, blockKey: Mr0kBlockKey));
-            Games.Add(index++, new Mr0k(GameType.SR, Mr0kExpansionKey, initVector: Mr0kInitVector, blockKey: Mr0kBlockKey));
+            Games.Add(index++, new Mr0k(GameType.BH3, stages: [new XorShiftHeaderStage(), new DetectBlockFile()], expansionKey: BH3ExpansionKey, sBox: BH3SBox, initVector: BH3InitVector, blockKey: BH3BlockKey));
+            Games.Add(index++, new Mr0k(GameType.BH3Pre, stages: [new XorShiftHeaderStage(), new DetectBlockFile()], expansionKey: PackExpansionKey, blockKey: PackBlockKey));
+            Games.Add(index++, new Mr0k(GameType.BH3PrePre, stages: [new XorShiftHeaderStage(lengthSeed: true)], expansionKey: PackExpansionKey, blockKey: PackBlockKey));
+            Games.Add(index++, new Mr0k(GameType.SR_CB2, stages: [new StarRailStage()], expansionKey: Mr0kExpansionKey, initVector: Mr0kInitVector, blockKey: Mr0kBlockKey));
+            Games.Add(index++, new Mr0k(GameType.SR, stages: [new StarRailStage(), new DetectBlockFile()], expansionKey: Mr0kExpansionKey, initVector: Mr0kInitVector, blockKey: Mr0kBlockKey));
             Games.Add(index++, new Mr0k(GameType.ZZZ_CB1, Mr0kExpansionKey, initVector: Mr0kInitVector, blockKey: Mr0kBlockKey));
-            Games.Add(index++, new Mr0k(GameType.TOT, Mr0kExpansionKey, initVector: Mr0kInitVector, blockKey: Mr0kBlockKey, postKey: ToTKey));
-            Games.Add(index++, new Game(GameType.Naraka));
-            Games.Add(index++, new Game(GameType.EnsembleStars));
-            Games.Add(index++, new Game(GameType.OPFP));
-            Games.Add(index++, new Game(GameType.FakeHeader));
-            Games.Add(index++, new Game(GameType.FantasyOfWind));
-            Games.Add(index++, new Game(GameType.ShiningNikki));
-            Games.Add(index++, new Game(GameType.HelixWaltz2));
-            Games.Add(index++, new Game(GameType.NetEase));
-            Games.Add(index++, new Game(GameType.AnchorPanic));
-            Games.Add(index++, new Game(GameType.DreamscapeAlbireo));
-            Games.Add(index++, new Game(GameType.ImaginaryFest));
-            Games.Add(index++, new Game(GameType.AliceGearAegis));
-            Games.Add(index++, new Game(GameType.ProjectSekai));
-            Games.Add(index++, new Game(GameType.CodenameJump));
-            Games.Add(index++, new Game(GameType.GirlsFrontline));
-            Games.Add(index++, new Game(GameType.Reverse1999));
-            Games.Add(index++, new Game(GameType.ArknightsEndfield));
-            Games.Add(index++, new Game(GameType.JJKPhantomParade));
-            Games.Add(index++, new Game(GameType.MuvLuvDimensions));
-            Games.Add(index++, new Game(GameType.PartyAnimals));
-            Games.Add(index++, new Game(GameType.LoveAndDeepspace));
-            Games.Add(index++, new Game(GameType.SchoolGirlStrikers));
-            Games.Add(index++, new Game(GameType.ExAstris));
-            Games.Add(index++, new Game(GameType.PerpetualNovelty));
+            Games.Add(index++, new Mr0k(GameType.TOT, stages: [new DetectBlockFile()], expansionKey: Mr0kExpansionKey, initVector: Mr0kInitVector, blockKey: Mr0kBlockKey, postKey: ToTKey));
+            Games.Add(index++, new Game(GameType.Naraka, [new NarakaStage()]));
+            Games.Add(index++, new Game(GameType.EnsembleStars, [new EnsembleStarsDecryption()]));
+            Games.Add(index++, new Game(GameType.OPFP, [new FakeHeaderParser(), new OpfpBlockDecryption()]));
+            Games.Add(index++, new Game(GameType.FakeHeader, [new FakeHeaderParser()]));
+            Games.Add(index++, new Game(GameType.FantasyOfWind, [new FantasyOfWindDecryption()]));
+            Games.Add(index++, new Game(GameType.ShiningNikki, [new FakeHeaderParser()]));
+            Games.Add(index++, new Game(GameType.HelixWaltz2, [new HelixWaltz2Parser()]));
+            Games.Add(index++, new Game(GameType.NetEase, [new NetEaseStage()]));
+            Games.Add(index++, new Game(GameType.AnchorPanic, [new AnchorPanicDecryption()]));
+            Games.Add(index++, new Game(GameType.DreamscapeAlbireo, [new DreamscapeAlbireoDecryption()]));
+            Games.Add(index++, new Game(GameType.ImaginaryFest, [new ImaginaryFestDecryption()]));
+            Games.Add(index++, new Game(GameType.AliceGearAegis, [new AliceGearAegisDecryption()]));
+            Games.Add(index++, new Game(GameType.ProjectSekai, [new ProjectSekaiDecryption()]));
+            Games.Add(index++, new Game(GameType.CodenameJump, [new CodenameJumpDecryption()]));
+            Games.Add(index++, new Game(GameType.GirlsFrontline, [new GirlsFrontlineDecryption()]));
+            Games.Add(index++, new Game(GameType.Reverse1999, [new Reverse1999Decryption()]));
+            Games.Add(index++, new Game(GameType.ArknightsEndfield, [new ArknightsEndfieldStage(), new DetectBlockFile()]));
+            Games.Add(index++, new Game(GameType.JJKPhantomParade, [new JJKPhantomParadeDecryption()]));
+            Games.Add(index++, new Game(GameType.MuvLuvDimensions, [new MuvLuvDimensionsDecryption()]));
+            Games.Add(index++, new Game(GameType.PartyAnimals, [new PartyAnimalsDecryption()]));
+            Games.Add(index++, new Game(GameType.LoveAndDeepspace, [new LoveAndDeepspaceDecryption()]));
+            Games.Add(index++, new Game(GameType.SchoolGirlStrikers, [new SchoolGirlStrikersDecryption()]));
+            Games.Add(index++, new Game(GameType.ExAstris, [new ExAstrisStage()]));
+            Games.Add(index++, new Game(GameType.PerpetualNovelty, [new PerpetualNoveltyStage()]));
         }
         public static Game GetGame(GameType gameType) => GetGame((int)gameType);
         public static Game GetGame(int index)
@@ -68,16 +70,26 @@ namespace AssetStudio
         public static string SupportedGames() => $"Supported Games:\n{string.Join("\n", Games.Values.Select(x => x.Name))}";
     }
 
+    //A target preset and the stages of its pipeline, the mhy games add the keys of their container encryption in the derived records
     public record Game
     {
         public string Name { get; set; }
         public GameType Type { get; }
+        //The stages of the preset's pipeline, the loading runs them in this order
+        public IReadOnlyList<GameStage> Stages { get; }
 
-        public Game(GameType type)
+        public Game(GameType type) : this(type, GameStageDefaults.CreateForGame(type)) { }
+
+        internal Game(GameType type, GameStage[] stages)
         {
             Name = type.ToString();
             Type = type;
+            Stages = stages ?? [];
         }
+
+        //Stages are behaviour, not part of the identity the Game record had before the pipeline
+        public virtual bool Equals(Game other) => other is not null && EqualityContract == other.EqualityContract && Name == other.Name && Type == other.Type;
+        public override int GetHashCode() => HashCode.Combine(EqualityContract, Name, Type);
 
         public sealed override string ToString() => Name;
     }
@@ -90,7 +102,12 @@ namespace AssetStudio
         public byte[] BlockKey { get; }
         public byte[] PostKey { get; }
 
-        public Mr0k(GameType type, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, byte[] blockKey = null, byte[] postKey = null) : base(type)
+        //The original constructor is kept for source and binary compatibility
+        public Mr0k(GameType type, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, byte[] blockKey = null, byte[] postKey = null)
+            : this(type, GameStageDefaults.Create(type), expansionKey, sBox, initVector, blockKey, postKey) { }
+
+        //The Mr0k, Blk and Mhy presets share the compression flags of the mhy games, MhyCompressionStage ends their pipeline
+        internal Mr0k(GameType type, GameStage[] stages, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, byte[] blockKey = null, byte[] postKey = null) : base(type, type.IsMhyGroup() ? stages.Then(new MhyCompressionStage()) : stages)
         {
             ExpansionKey = expansionKey ?? Array.Empty<byte>();
             SBox = sBox ?? Array.Empty<byte>();
@@ -107,7 +124,11 @@ namespace AssetStudio
         public byte[] InitVector { get; }
         public ulong InitSeed { get; }
 
-        public Blk(GameType type, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, ulong initSeed = 0) : base(type)
+        //The original constructor is kept for source and binary compatibility
+        public Blk(GameType type, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, ulong initSeed = 0)
+            : this(type, GameStageDefaults.Create(type), expansionKey, sBox, initVector, initSeed) { }
+
+        internal Blk(GameType type, GameStage[] stages, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, ulong initSeed = 0) : base(type, type.IsMhyGroup() ? stages.Then(new MhyCompressionStage()) : stages)
         {
             ExpansionKey = expansionKey ?? Array.Empty<byte>();
             SBox = sBox ?? Array.Empty<byte>();
@@ -122,7 +143,11 @@ namespace AssetStudio
         public byte[] MhyKey { get; }
         public byte[] MhyMul { get; }
 
-        public Mhy(GameType type, byte[] mhyShiftRow, byte[] mhyKey, byte[] mhyMul, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, ulong initSeed = 0) : base(type, expansionKey, sBox, initVector, initSeed)
+        //The original constructor is kept for source and binary compatibility
+        public Mhy(GameType type, byte[] mhyShiftRow, byte[] mhyKey, byte[] mhyMul, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, ulong initSeed = 0)
+            : this(type, GameStageDefaults.Create(type), mhyShiftRow, mhyKey, mhyMul, expansionKey, sBox, initVector, initSeed) { }
+
+        internal Mhy(GameType type, GameStage[] stages, byte[] mhyShiftRow, byte[] mhyKey, byte[] mhyMul, byte[] expansionKey = null, byte[] sBox = null, byte[] initVector = null, ulong initSeed = 0) : base(type, stages, expansionKey, sBox, initVector, initSeed)
         {
             MhyShiftRow = mhyShiftRow;
             MhyKey = mhyKey;
@@ -175,6 +200,7 @@ namespace AssetStudio
 
     public static class GameTypes
     {
+        //The loading-specific predicates stay for source and binary compatibility, the pipeline stages own those decisions now
         public static bool IsNormal(this GameType type) => type == GameType.Normal;
         public static bool IsUnityCN(this GameType type) => type == GameType.UnityCN;
         public static bool IsGI(this GameType type) => type == GameType.GI;
